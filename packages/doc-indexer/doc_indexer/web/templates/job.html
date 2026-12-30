@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, progress, runner, post %}
+{% block title %}{{ j.label }}{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/jobs">실행 기록</a></p>
+<div data-live id="live">
+<div class="head"><h1>{{ j.label }}</h1>{{ badge(j.status) }}
+{% if user.admin and j.status in ("queued", "running") and not j.cancel_requested %}{{ post("/jobs/%s/cancel"|format(j.id), "취소") }}{% endif %}</div>
+{% if j.status == "queued" %}{{ runner(sched) }}{% endif %}
+{% if j.cancel_requested and j.status == "running" %}<p class="notice">취소하는 중입니다. 처리 중인 문서를 마치면 멈춥니다.</p>{% endif %}
+{% if j.error %}<p class="alert">{{ j.error }}</p>{% endif %}
+<dl class="facts">
+  <dt>시작한 사람</dt><dd>{{ j.requested_by }}{% if j.trigger != "manual" %} ({{ TRIGGER[j.trigger] }}){% endif %}</dd>
+  <dt>대상</dt><dd>{% if j.doc_ids %}고른 문서 {{ j.doc_ids|length|n }}개{% elif j.sources is none %}켜져 있는 모든 저장소{% else %}{{ j.sources|join(", ") }}{% endif %}{% if j.allow_mass_delete %} (대량 삭제 허용){% endif %}</dd>
+  <dt>만든 때</dt><dd>{{ j.created_at|dt("%Y-%m-%d %H:%M:%S") }}</dd>
+  <dt>시작 / 끝</dt><dd>{{ j.started_at|dt("%H:%M:%S") }} / {{ j.finished_at|dt("%H:%M:%S") }}</dd>
+  <dt>걸린 시간</dt><dd>{{ (j.elapsed|float if j.elapsed is not none else none)|sec }}</dd>
+  <dt>문서</dt><dd>{{ progress(j) }}</dd>
+  {% if j.restarts %}<dt>이어서 한 횟수</dt><dd>{{ j.restarts }} (실행 프로세스가 중단되어 다시 시작함)</dd>{% endif %}
+</dl>
+{% if j.result.get("outcomes") %}<p>{% for k, v in j.result.outcomes.items() %}{{ badge(k) }} {{ v|n }} {% endfor %}</p>{% endif %}
+{% if j.result.get("sources") %}
+<section><h2>목록 확인</h2><div class="scroll"><table>
+  <thead><tr><th>저장소</th><th class="num">문서</th><th class="num">새 문서</th><th class="num">처리 대기</th><th class="num">삭제</th><th>문제</th></tr></thead>
+  <tbody>{% for name, s in j.result.sources.items() %}
+  <tr><td>{{ name }}</td><td class="num">{{ s.listed|n }}</td><td class="num">{{ s.new|n }}</td><td class="num">{{ s.queued|n }}</td><td class="num">{{ s.deleted|n }}</td>
+    <td class="wrap">{% if s.error %}{{ s.error }}{% elif s.blocked %}문서 {{ s.blocked.total }}개 중 {{ s.blocked.gone }}개가 목록에서 사라졌습니다. 경로나 권한이 바뀐 것일 수 있어 색인에서 지우지 않았습니다.{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>
+  {% if user.admin and j.status not in ("queued", "running") and j.result.sources.values()|selectattr("blocked", "defined")|list %}
+  {{ post("/jobs/%s/allow-delete"|format(j.id), "사라진 문서를 색인에서 지우고 다시 실행", confirm="원본에서 정말 지운 것이 맞나요? 사라진 문서를 색인에서 모두 지웁니다.", cls="danger") }}{% endif %}
+</section>{% endif %}
+<section><h2>처리한 문서{% if runs|length == 200 %} (최근 200개){% endif %}</h2>
+{% if runs %}<div class="scroll"><table>
+  <thead><tr><th>문서</th><th>저장소</th><th>한 일</th><th>상태</th><th>단계</th><th class="num">걸린 시간</th><th>오류</th></tr></thead>
+  <tbody>{% for r in runs %}
+  <tr><td><a href="/documents/{{ r.doc_id }}">{{ r.name }}</a></td><td>{{ r.source }}</td><td>{{ ACTION.get(r.action, r.action) }}</td><td>{{ badge(r.status) }}</td>
+    <td>{% if r.status == "running" %}{{ r.stage|stage }}{% elif r.error_stage %}{{ r.error_stage|stage }}{% else %}-{% endif %}</td>
+    <td class="num">{{ r.took|float|sec }}</td><td class="wrap">{{ r.error or "" }}</td></tr>
+  {% endfor %}</tbody></table></div>{% else %}<p class="none">처리한 문서가 없습니다.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

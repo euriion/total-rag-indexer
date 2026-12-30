@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}로그인{% endblock %}
+{% block body %}
+<h1>색인 관리</h1>
+{% if empty %}
+<p class="alert">아직 사용자가 없습니다. 서버에서 <code>doc-indexer -c config.yaml user add 이름 --role admin</code> 을 실행해 만드세요.</p>
+{% endif %}
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="stack">
+  <input type="hidden" name="next" value="{{ next }}">
+  <label>이름 <input name="name" autocomplete="username" required autofocus></label>
+  <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="primary">로그인</button>
+</form>
+{% endblock %}

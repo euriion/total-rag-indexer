@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "doc-indexer"
+version = "0.2.1"
+description = "원격 저장소의 문서를 가져와 청킹하고 벡터 저장소에 색인하는 파이프라인"
+requires-python = ">=3.10"
+dependencies = ["psycopg[binary]>=3.2", "pyyaml>=6", "cronsim>=2.6", "cryptography>=44", "tzdata"]
+
+# 쓰는 저장소만 골라서 설치한다. 파싱에는 layout-chunker 가, 구형 문서에는 total-chunker 가 따로 필요하다.
+[project.optional-dependencies]
+gcs = ["google-cloud-storage>=3"]
+gdrive = ["google-api-python-client>=2.150", "google-auth>=2.35"]
+sftp = ["paramiko>=4"]
+s3 = ["boto3>=1.40"]
+azure = ["azure-storage-blob>=12.24", "azure-identity>=1.19"]
+gemini = ["google-genai>=3.12"]
+gemma = ["sentence-transformers>=6.1", "transformers>=5.18"]
+bigquery = ["google-cloud-bigquery>=3.30"]
+firestore = ["google-cloud-firestore>=2.20"]
+weaviate = ["weaviate-client>=4.16"]
+web = ["fastapi>=0.115", "uvicorn>=0.30", "jinja2>=3.1", "python-multipart>=0.0.18"]
+iap = ["google-auth>=2.35", "requests>=2.32"]
+dev = ["pytest", "httpx", "moto[server]>=5", "sqlglot", "duckdb"]
+
+[project.scripts]
+doc-indexer = "doc_indexer.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["doc_indexer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, runner, post %}
+{% block title %}스케줄{% endblock %}
+{% block body %}
+<div class="head"><h1>스케줄</h1>{% if user.admin %}<a class="button primary" href="/schedules/new">추가</a>{% endif %}</div>
+{{ runner(sched) }}
+{% if not rows %}<p class="none">아직 스케줄이 없습니다. 언제 문서를 가져와 색인할지 정하세요.</p>{% endif %}
+{% for s in rows %}
+<article class="card{% if not s.enabled %} off{% endif %}">
+  <div class="head"><h2>{{ s.name }}</h2>{% if not s.enabled %}<span class="badge mute">멈춤</span>{% endif %}</div>
+  <p><b>{{ s.cron|cron }}</b>{% if s.timezone != zone_name %} ({{ s.timezone }}){% endif %}, 대상: {{ "켜져 있는 모든 저장소" if s.sources is none else (s.sources|join(", ") or "없음") }}</p>
+  <p class="sub">{% if s.enabled %}다음 실행 {{ s.next_run_at|dt }}{% else %}다시 켤 때까지 실행하지 않습니다{% endif %}{% if s.job_id %} · 마지막 실행 <a href="/jobs/{{ s.job_id }}">{{ s.job_at|dt }}</a> {{ badge(s.job_status) }}{% endif %}</p>
+  <div class="acts">
+    <a href="/jobs?schedule={{ s.id }}">실행 기록</a>
+    {% if user.admin %}
+    {{ post("/schedules/%d/run"|format(s.id), "지금 실행") }}
+    <a class="button" href="/schedules/{{ s.id }}/edit">수정</a>
+    {{ post("/schedules/%d/toggle"|format(s.id), "멈추기" if s.enabled else "다시 켜기", {"enabled": "0" if s.enabled else "1"}) }}
+    {{ post("/schedules/%d/delete"|format(s.id), "삭제", confirm="'" ~ s.name ~ "' 스케줄을 지울까요? 색인된 문서와 실행 기록은 남습니다.", cls="danger") }}
+    {% endif %}
+  </div>
+</article>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}데이터 소스 {{ "수정" if old else "추가" }}{% endblock %}
+{% block body %}
+{% set opts = old.options if old else {} %}
+<p class="crumb"><a href="/sources">데이터 소스</a></p>
+<h1>{{ old.name if old else spec.label ~ " 추가" }}</h1>
+<p class="sub">{{ spec.label }}. {{ spec.note }}</p>
+{% if error %}<p class="alert" role="alert">{{ error }}{% if spec.fields|selectattr("secret")|list %} 새로 넣은 비밀 값은 다시 적어야 합니다.{% endif %}</p>{% endif %}
+{% macro err(name) %}{% if error and error.field == name %} class="wrong"{% endif %}{% endmacro %}
+<form method="post" action="/sources/save" class="stack" id="source" autocomplete="off">
+  <input type="hidden" name="type" value="{{ type }}">
+  {% if old %}<input type="hidden" name="original" value="{{ old.name }}">
+  {% else %}<label{{ err("name") }}>이름 <input name="name" value="{{ form.get("name", "") }}" maxlength="64" required autofocus>
+    <small>문서에 붙는 이름이라 나중에 바꿀 수 없습니다.</small></label>{% endif %}
+  {% for f in spec.fields if not f.secret %}
+  {% set v = form.get(f.name, opts.get(f.name, "")) %}
+  <label{{ err(f.name) }}><span>{{ f.label }}{% if not f.required %} <i>(선택)</i>{% endif %}</span>
+    {% if f.multiline %}<textarea name="{{ f.name }}" rows="3" placeholder="{{ f.placeholder }}" spellcheck="false">{{ v }}</textarea>
+    {% else %}<input name="{{ f.name }}" value="{{ v }}" placeholder="{{ f.placeholder }}"{% if f.required %} required{% endif %} spellcheck="false">{% endif %}
+    {% if f.hint %}<small>{{ f.hint }}</small>{% endif %}</label>
+  {% if f.name == "host_key" %}<p class="beside"><button type="button" id="host-key">서버에서 키 가져오기</button> <span id="host-key-result" role="status"></span></p>{% endif %}
+  {% endfor %}
+  {% for f in spec.fields if f.secret %}
+  {% set sealed = old and f.name in old.secrets %}{% set envname = opts.get(f.name) %}
+  {% set mode = form.get(f.name ~ ".mode") or ("keep" if sealed or envname else "none") %}
+  <fieldset data-secret{{ err(f.name) }}><legend>{{ f.label }}</legend>
+    <select name="{{ f.name }}.mode" aria-label="{{ f.label }} 넣는 방법">
+      {% if sealed %}<option value="keep"{% if mode == "keep" %} selected{% endif %}>저장된 값 그대로</option>{% elif envname %}<option value="keep"{% if mode == "keep" %} selected{% endif %}>환경 변수 {{ envname }} 그대로</option>{% endif %}
+      <option value="none"{% if mode == "none" %} selected{% endif %}>쓰지 않음</option>
+      <option value="value"{% if mode == "value" %} selected{% endif %}{% if not vault %} disabled{% endif %}>직접 입력 (암호화해 저장)</option>
+      <option value="env"{% if mode == "env" %} selected{% endif %}>환경 변수에서 읽기</option>
+    </select>
+    {% if f.multiline %}<textarea data-mode="value" name="{{ f.name }}" rows="4" spellcheck="false" aria-label="{{ f.label }}" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+    {% else %}<input data-mode="value" type="password" name="{{ f.name }}" autocomplete="new-password" aria-label="{{ f.label }}">{% endif %}
+    <input data-mode="env" name="{{ f.name }}.env" value="{{ form.get(f.name ~ ".env", "") }}" placeholder="{{ ENV_PREFIX }}PASSWORD" spellcheck="false" aria-label="환경 변수 이름">
+    <small data-mode="env">실행기와 이 앱 양쪽에 있어야 합니다. 이름은 {{ ENV_PREFIX }} 로 시작합니다.</small>
+  </fieldset>
+  {% endfor %}
+  {% if not vault and spec.fields|selectattr("secret")|list %}<p class="sub">비밀 값을 직접 입력하려면 이 앱과 실행기의 환경 변수 <code>{{ key_env }}</code> 에 암호화 키를 넣으세요.</p>{% endif %}
+  <details{% if (old and (old.include or old.exclude)) or form.get("include") or form.get("exclude") %} open{% endif %}><summary>일부 파일만 처리</summary>
+    <label>포함할 파일 <textarea name="include" rows="3" placeholder="*.pdf" spellcheck="false">{{ form.get("include", (old.include if old else [])|join("\n")) }}</textarea><small>한 줄에 하나씩. 비우면 모두 처리합니다.</small></label>
+    <label>뺄 파일 <textarea name="exclude" rows="3" placeholder="*/임시/*" spellcheck="false">{{ form.get("exclude", (old.exclude if old else [])|join("\n")) }}</textarea><small>전에 색인된 파일을 빼면 다음 실행 때 색인에서도 지워집니다.</small></label>
+  </details>
+  <p id="test-result" role="status"></p>
+  <p class="acts"><button class="primary">저장</button> <button type="button" id="test">접속 시험</button> <a href="/sources">취소</a></p>
+</form>
+{% endblock %}

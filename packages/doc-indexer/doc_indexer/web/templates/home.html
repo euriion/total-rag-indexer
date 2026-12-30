@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, runner, progress, job_table, post %}
+{% block title %}현황{% endblock %}
+{% block body %}
+<div class="head"><h1>현황</h1>
+  {% if user.admin %}{{ post("/jobs/start", "전체 지금 실행", cls="primary") }}{% endif %}</div>
+<div data-live id="live">
+{{ runner(sched, poll) }}
+<ul class="tiles">
+  {% for key, text in [("indexed", "색인됨"), ("pending", "대기"), ("processing", "처리 중"), ("failed", "실패"), ("review", "글자 인식 확인 필요")] %}
+  <li><a href="/documents?status={{ key }}"{% if key in ("failed", "review") and counts.get(key) %} class="{{ "bad" if key == "failed" else "warn" }}"{% endif %}>
+    <span>{{ text }}</span><b>{{ counts.get(key, 0)|n }}</b></a></li>
+  {% endfor %}
+</ul>
+
+<section>
+  <h2>지금 처리 중</h2>
+  {% for j in jobs %}
+  <p class="job"><a href="/jobs/{{ j.id }}">{{ j.label }}</a> {{ badge(j.status) }} {{ progress(j) }}</p>
+  {% endfor %}
+  {% if processing %}
+  <div class="scroll"><table>
+    <thead><tr><th>문서</th><th>저장소</th><th>단계</th><th class="num">지난 시간</th><th class="num">시도</th></tr></thead>
+    <tbody>{% for p in processing %}
+    <tr><td><a href="/documents/{{ p.doc_id }}">{{ p.name }}</a></td><td>{{ p.source }}</td>
+      <td>{% if p.stuck %}<span class="badge warn">응답 없음</span> 다른 작업자가 이어받습니다{% else %}{{ p.stage|stage }}{% endif %}</td>
+      <td class="num">{{ p.elapsed|float|sec }}</td><td class="num">{{ p.attempt }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% elif not jobs %}<p class="none">처리 중인 문서가 없습니다.</p>{% endif %}
+  {% if waiting %}<p class="sub">대기: {% for w in waiting %}{{ w.source }} {{ w.n|n }}개{% if w.later %} (그중 {{ w.later|n }}개는 재시도 시각을 기다림){% endif %}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+</section>
+
+{% if failures %}
+<section>
+  <h2>최근 실패</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>문서</th><th>저장소</th><th>단계</th><th>이유</th><th>시각</th></tr></thead>
+    <tbody>{% for f in failures %}
+    <tr><td><a href="/documents/{{ f.doc_id }}">{{ f.name }}</a></td><td>{{ f.source }}</td><td>{{ f.error_stage|stage }}</td>
+      <td class="clip" title="{{ f.last_error }}">{{ f.last_error }}</td><td class="t">{{ f.finished_at|dt }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  <p class="sub"><a href="/documents?status=failed">실패한 문서 모두 보기</a></p>
+</section>
+{% endif %}
+
+<div class="cols">
+<section>
+  <h2>다음 스케줄</h2>
+  {% if schedules %}<ul class="plain">{% for s in schedules %}<li><b class="t">{{ s.next_run_at|dt }}</b> {{ s.name }} <span class="sub">{{ s.cron|cron }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="none">켜져 있는 스케줄이 없습니다. {% if user.admin %}<a href="/schedules/new">스케줄 추가</a>{% endif %}</p>{% endif %}
+</section>
+<section>
+  <h2>파싱 방식별</h2>
+  {% if parsers %}<div class="scroll"><table>
+    <thead><tr><th>파서</th><th class="num">문서</th><th class="num">청크</th><th class="num">평균 시간</th></tr></thead>
+    <tbody>{% for p in parsers %}<tr><td>{{ p.parser or "-" }}</td><td class="num">{{ p.docs|n }}</td><td class="num">{{ p.chunks|n }}</td><td class="num">{{ p.seconds|sec }}</td></tr>{% endfor %}</tbody>
+  </table></div>{% else %}<p class="none">색인된 문서가 없습니다.</p>{% endif %}
+</section>
+</div>
+
+<section>
+  <h2>최근 실행</h2>
+  {% if recent %}{{ job_table(recent) }}{% else %}<p class="none">실행한 적이 없습니다.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

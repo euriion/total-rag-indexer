@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "macros.html" import job_table, pager, post %}
+{% block title %}실행 기록{% endblock %}
+{% block body %}
+<div class="head"><h1>실행 기록</h1>{% if user.admin and not schedule %}{{ post("/jobs/start", "전체 지금 실행", cls="primary") }}{% endif %}</div>
+{% if schedule %}<p>'{{ schedule.name }}' 스케줄의 실행만 보고 있습니다. <a href="/jobs">모두 보기</a></p>{% endif %}
+<div data-live id="live">{% if rows %}{{ job_table(rows) }}{% else %}<p class="none">실행한 적이 없습니다.</p>{% endif %}</div>
+{{ pager(page_no, more, "/jobs?" ~ ("schedule=%d&"|format(schedule.id) if schedule else "")) }}
+<p class="sub">명령줄에서 직접 돌린 scan, work, run 은 여기에 나오지 않고 문서의 처리 이력에만 남습니다.</p>
+{% endblock %}

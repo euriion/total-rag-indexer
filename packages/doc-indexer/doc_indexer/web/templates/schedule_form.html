@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}스케줄 {{ "수정" if old else "추가" }}{% endblock %}
+{% block body %}
+{% macro err(name) %}{% if error and error.field == name %} class="wrong"{% endif %}{% endmacro %}
+<p class="crumb"><a href="/schedules">스케줄</a></p>
+<h1>스케줄 {{ "수정" if old else "추가" }}</h1>
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/schedules/save" class="stack" id="schedule">
+  {% if old %}<input type="hidden" name="id" value="{{ old.id }}">{% endif %}
+  <label{{ err("name") }}>이름 <input name="name" value="{{ v.name }}" maxlength="100" required placeholder="매일 새벽 색인"></label>
+  <label>주기 <select name="mode">{% for k, t in [("minutes", "몇 분마다"), ("hourly", "매시간"), ("daily", "매일"), ("weekly", "매주"), ("monthly", "매월"), ("cron", "직접 입력 (cron)")] %}<option value="{{ k }}"{% if v.mode == k %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <label data-show="minutes">간격 <select name="every">{% for n in ["5", "10", "15", "30"] %}<option value="{{ n }}"{% if v.every == n %} selected{% endif %}>{{ n }}분마다</option>{% endfor %}</select></label>
+  <label data-show="hourly"{{ err("minute") }}>매시 몇 분 <input type="number" name="minute" min="0" max="59" value="{{ v.minute }}"></label>
+  <fieldset data-show="weekly"{{ err("days") }}><legend>요일</legend><div class="days">{% for k, t in DAYS.items() %}<label><input type="checkbox" name="days" value="{{ k }}"{% if k in v.days %} checked{% endif %}> {{ t }}</label>{% endfor %}</div></fieldset>
+  <label data-show="monthly"{{ err("day") }}>날짜 <select name="day">{% for n in range(1, 29) %}<option value="{{ n }}"{% if v.day == n|string %} selected{% endif %}>{{ n }}일</option>{% endfor %}<option value="L"{% if v.day == "L" %} selected{% endif %}>마지막 날</option></select></label>
+  <label data-show="daily weekly monthly"{{ err("time") }}>시각 <input type="time" name="time" value="{{ v.time }}"></label>
+  <label data-show="cron"{{ err("cron") }}>cron <input name="cron" value="{{ v.cron }}" placeholder="0 2 * * 1-5" spellcheck="false"><small>분 시 일 월 요일. 예: 0 2 * * 1-5 는 평일 오전 2시</small></label>
+  <label{{ err("timezone") }}>시간대 <input name="timezone" value="{{ v.timezone }}" required spellcheck="false"></label>
+  <fieldset{{ err("sources") }}><legend>대상</legend>
+    <label class="in"><input type="radio" name="scope" value="all"{% if picked is none %} checked{% endif %}> 켜져 있는 모든 저장소</label>
+    <label class="in"><input type="radio" name="scope" value="some"{% if picked is not none %} checked{% endif %}> 고른 저장소만</label>
+    <div class="sub-picks" data-scope="some">{% for s in names %}<label class="in"><input type="checkbox" name="sources" value="{{ s }}"{% if s in (picked or []) %} checked{% endif %}> {{ s }}</label>{% else %}<p class="none">저장소가 없습니다.</p>{% endfor %}</div>
+  </fieldset>
+  <p class="acts"><button class="primary">저장</button> <a href="/schedules">취소</a></p>
+</form>
+{% endblock %}

@@ -1,0 +1,1 @@
+- `hwp2hwpx_hang.hwp`: 기본 엔진(hwp2hwpx)이 끝나지 않는 실제 사례. 출처는 [rhwp 저장소](https://github.com/edwardkim/rhwp)의 `samples/issue8733/original.hwp` (MIT, Copyright (c) 2025-2026 Edward Kim)

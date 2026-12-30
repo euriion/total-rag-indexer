@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "macros.html" import pager %}
+{% block title %}변경 기록{% endblock %}
+{% block body %}
+<h1>변경 기록</h1>
+<p class="sub">이 화면에서 누가 무엇을 바꿨는지 남긴 기록입니다. 비밀 값은 남지 않습니다.</p>
+{% if rows %}<div class="scroll"><table><thead><tr><th>시각</th><th>사람</th><th>한 일</th><th>대상</th><th>내용</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td class="t">{{ r.at|dt("%Y-%m-%d %H:%M") }}</td><td>{{ r.actor }}</td><td>{{ r.action }}</td><td>{{ r.target }}</td><td class="wrap">{{ r.detail or "" }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="none">아직 바꾼 것이 없습니다.</p>{% endif %}
+{{ pager(page_no, more, "/audit?") }}
+{% endblock %}

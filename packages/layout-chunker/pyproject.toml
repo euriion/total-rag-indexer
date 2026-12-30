@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "layout-chunker"
+version = "0.3.0"
+description = "상위 제목을 유지하는 레이아웃 기반 문서 청커"
+requires-python = ">=3.10"
+dependencies = ["lxml>=5", "sentencepiece>=0.2"]
+
+# paddlepaddle 3.3.1 은 CPU(oneDNN)에서 레이아웃 모델 실행이 실패해 3.2 로 고정한다.
+[project.optional-dependencies]
+office = ["docling>=2.150"]
+paddle = ["paddleocr>=3.8", "paddlex[ocr]>=3.8", "paddlepaddle>=3.2.2,<3.3", "pypdfium2>=5"]
+documentai = ["google-cloud-documentai>=3", "pypdfium2>=5", "pillow"]
+dev = ["pytest"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["layout_chunker"]

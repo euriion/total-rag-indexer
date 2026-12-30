@@ -1,0 +1,51 @@
+{% macro badge(status) %}{% set s = STATUS.get(status, (status, "mute")) %}<span class="badge {{ s[1] }}">{{ s[0] }}</span>{% endmacro %}
+
+{% macro post(action, text, fields={}, confirm=None, cls="") %}
+<form method="post" action="{{ action }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>
+  {% for k, v in fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <button class="{{ cls }}">{{ text }}</button>
+</form>
+{% endmacro %}
+
+{% macro runner(sched, poll=10) %}
+{% if not sched %}
+<p class="alert"><b>실행기가 아직 한 번도 돌지 않았습니다.</b> 스케줄과 실행은 <code>doc-indexer scheduler</code> 나 <code>doc-indexer tick</code> 이 돌아야 시작합니다.</p>
+{% elif sched.mode == "loop" and sched.age > 90 + poll * 2 %}
+<p class="alert"><b>실행기가 {{ sched.age|float|sec }} 전부터 응답하지 않습니다.</b> 다시 켜질 때까지 스케줄과 실행이 시작되지 않습니다.</p>
+{% elif sched.mode == "tick" and sched.age > 5400 %}
+<p class="alert"><b>실행기가 {{ sched.age|float|sec }} 전에 마지막으로 돌았습니다.</b> 주기적으로 부르는 쪽(Cloud Scheduler 등)을 확인하세요.</p>
+{% endif %}
+{% endmacro %}
+
+{% macro progress(j) %}
+{% if j.status == "running" and j.done + j.left %}
+<span class="meter"><progress max="{{ j.done + j.left }}" value="{{ j.done }}" aria-label="진행"></progress> {{ j.done|n }} / {{ (j.done + j.left)|n }}</span>
+{% elif j.status == "running" %}목록 확인 중
+{% elif j.done %}{{ j.done|n }}개{% if j.failed %} (실패 {{ j.failed|n }}){% endif %}
+{% elif j.status == "warning" and j.result.get("outcomes", {}).get("retry") %}재시도 대기
+{% elif j.status in ("succeeded", "warning") %}처리할 문서 없음
+{% else %}-{% endif %}
+{% endmacro %}
+
+{% macro job_table(rows) %}
+<div class="scroll"><table>
+  <thead><tr><th>실행</th><th>시작한 사람</th><th>상태</th><th>처리한 문서</th><th>시작</th><th class="num">걸린 시간</th></tr></thead>
+  <tbody>
+  {% for j in rows %}
+  <tr><td><a href="/jobs/{{ j.id }}">{{ j.label }}</a></td>
+    <td>{{ "스케줄러" if j.trigger != "manual" else j.requested_by }}</td><td>{{ badge(j.status) }}</td><td>{{ progress(j) }}</td>
+    <td class="t">{{ (j.started_at or j.created_at)|dt }}</td><td class="num">{{ (j.elapsed|float if j.elapsed is not none else none)|sec }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+
+{% macro pager(page_no, more, base) %}
+{% if page_no > 1 or more %}
+<nav class="pager" aria-label="쪽">
+  {% if page_no > 1 %}<a href="{{ base }}page_no={{ page_no - 1 }}">이전</a>{% endif %}
+  <span>{{ page_no }}쪽</span>
+  {% if more %}<a href="{{ base }}page_no={{ page_no + 1 }}">다음</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}

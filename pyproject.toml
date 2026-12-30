@@ -1,0 +1,56 @@
+[project]
+name = "total-chunker"
+version = "0.1.0"
+description = "기업 오피스 문서를 벡터 색인용 청크로 만드는 도구"
+requires-python = ">=3.11"
+dependencies = [
+    "jdk4py>=21",         # hwp2hwpx 실행용 Java 런타임 (별도 Java 설치 불필요)
+    "lxml>=5",
+    "olefile>=0.47",
+    "rhwp-python>=0.8.1", # hwp 보조 변환기, 교차 확인용
+]
+
+[project.optional-dependencies]
+# 청킹 단계. packages/layout-chunker 의 office, paddle extra 를 그대로 쓰지 않고 여기서 고른다.
+#  - docling: Office, HTML, Markdown, iWork 읽기만 필요하므로 PDF 용 모델(torch 등)이 빠진 docling-slim 을 쓴다.
+#    docling 전체는 Intel Mac 용 배포 파일이 없어 설치되지 않는다.
+#  - paddlepaddle: 패키지가 정한 버전은 3.2.2 이다. Intel Mac 용은 3.0.0 이 마지막이라 그 기기에서만 3.0.0 을 쓴다.
+#  - onnxruntime: Intel Mac 의 paddlepaddle 3.0.0 은 메모리가 계속 늘어나서, 그 기기의 OCR 모델은 이것으로 돌린다.
+chunk = [
+    "layout-chunker",
+    "docling-slim[convert-core,format-office,format-web,format-iwork]>=2.150",
+    "paddleocr>=3.8,<3.9",
+    "paddlex[ocr]>=3.8,<3.9",
+    "pypdfium2>=5,<6",
+    "paddlepaddle==3.2.2; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "paddlepaddle==3.0.0; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "onnxruntime>=1.23,<1.24; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+
+# 색인 파이프라인과 관리 화면. 벡터 저장소나 임베딩을 바꾸면 doc-indexer 의 extra 를 더한다.
+indexer = [
+    "total-chunker[chunk]",
+    "doc-indexer[web,gcs,gdrive,sftp,s3,azure]",
+    "tokenizers>=1.0,<2",  # local_index.py 의 임베딩
+]
+
+[project.scripts]
+total-chunker = "total_chunker.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "xlrd>=2", "httpx"]
+
+# 청킹 패키지는 고치지 않고 통째로 바꿔 끼운다. 연결 코드는 src/total_chunker/chunk.py 에 둔다.
+[tool.uv.sources]
+layout-chunker = { path = "packages/layout-chunker", editable = true }
+doc-indexer = { path = "packages/doc-indexer", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/total_chunker"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

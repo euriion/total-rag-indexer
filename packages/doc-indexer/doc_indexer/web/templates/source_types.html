@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}데이터 소스 추가{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/sources">데이터 소스</a></p>
+<h1>어디에서 문서를 가져올까요?</h1>
+<ul class="choices">{% for k, t in TYPES.items() if k != "local" or local_ok %}<li><a href="/sources/new?type={{ k }}">{{ t.label }}</a></li>{% endfor %}</ul>
+{% endblock %}

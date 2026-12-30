@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, post %}
+{% block title %}{{ d.name }}{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/documents">문서</a></p>
+<div class="head"><h1>{{ d.name }}</h1>
+{% if user.admin and d.wanted and d.status in ("failed", "indexed", "empty", "pending") %}{{ post("/documents/reprocess", "다시 처리", {"doc": d.doc_id}) }}{% endif %}</div>
+<div data-live id="live">
+<p>{{ badge(d.status) }}{% if d.active_run and d.status not in ("indexed", "empty") %} <span class="sub">이전에 색인된 판은 그대로 검색됩니다.</span>{% endif %}</p>
+{% if d.last_error %}<p class="alert">{{ d.last_error }}</p>{% endif %}
+<dl class="facts">
+  <dt>저장소</dt><dd>{{ d.source }}</dd>
+  <dt>위치</dt><dd>{% if link %}<a href="{{ d.uri }}" rel="noreferrer noopener" target="_blank">{{ d.uri }}</a>{% else %}{{ d.uri or d.key }}{% endif %}</dd>
+  <dt>크기</dt><dd>{{ d.size|size }}</dd>
+  <dt>원본이 바뀐 때</dt><dd>{{ d.modified_at|dt("%Y-%m-%d %H:%M") }}</dd>
+  <dt>색인된 때</dt><dd>{{ d.indexed_at|dt("%Y-%m-%d %H:%M") }}</dd>
+  <dt>청크</dt><dd>{{ d.chunk_count|n }}</dd>
+  {% if latest %}
+  <dt>파서</dt><dd>{{ latest.parser }}{% if latest.converter %} (변환: {{ latest.converter }}){% endif %}</dd>
+  <dt>임베딩</dt><dd>{{ latest.embed_model }} {{ latest.dimension }}차원</dd>
+  {% endif %}
+</dl>
+{% if latest %}
+{% if latest.warnings %}<section><h2>알림</h2><ul>{% for w in latest.warnings %}<li>{{ w }}</li>{% endfor %}</ul></section>{% endif %}
+<section><h2>단계별 시간</h2>
+<table class="steps"><tbody>
+{% set top = latest.step_seconds.values()|max|default(0, true) %}
+{% for k, v in latest.step_seconds|steps %}
+<tr><th scope="row">{{ k|stage }}</th><td><meter min="0" max="{{ top or 1 }}" value="{{ v }}">{{ v }}</meter></td><td class="num">{{ v|sec }}</td></tr>
+{% endfor %}</tbody></table></section>
+{% if latest.parse_detail %}
+<section><h2>쪽별 파싱{% if latest.review_pages %} <span class="badge warn">{{ latest.review_pages }}쪽 확인 필요</span>{% endif %}</h2>
+<div class="scroll tall"><table>
+  <thead><tr><th class="num">쪽</th><th>엔진</th><th>확인</th><th>의심한 이유</th><th class="num">걸린 시간</th></tr></thead>
+  <tbody>{% for p in latest.parse_detail %}
+  <tr><td class="num">{{ p.page }}</td><td>{{ p.engine }}</td><td>{% if p.needs_review %}<span class="badge warn">확인 필요</span>{% else %}-{% endif %}</td>
+    <td class="wrap">{{ (p.reasons + [p.note])|select|join(", ") }}</td><td class="num">{{ p.seconds|sec }}</td></tr>
+  {% endfor %}</tbody></table></div></section>
+{% endif %}{% endif %}
+<section><h2>처리 이력</h2>
+{% if runs %}<div class="scroll"><table>
+  <thead><tr><th>시작</th><th>한 일</th><th>상태</th><th class="num">걸린 시간</th><th>파서</th><th class="num">청크</th><th>실행</th><th>오류</th></tr></thead>
+  <tbody>{% for r in runs %}
+  <tr><td class="t">{{ r.started_at|dt }}</td><td>{{ ACTION.get(r.action, r.action) }}</td><td>{{ badge(r.status) }}</td><td class="num">{{ r.seconds|sec }}</td>
+    <td>{{ r.parser or "-" }}</td><td class="num">{{ r.chunk_count|n }}</td><td>{% if r.job_label %}<a href="/jobs/{{ r.job_id }}">{{ r.job_label }}</a>{% else %}명령{% endif %}</td>
+    <td class="wrap">{% if r.error %}{{ r.error_stage|stage }}: {{ r.error }}{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>{% else %}<p class="none">아직 처리한 적이 없습니다.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

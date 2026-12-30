@@ -1,0 +1,7 @@
+hwp2hwpx-cli.jar 는 아래 오픈 소스를 묶어 만든 것입니다. 모두 Apache License 2.0 입니다.
+
+- hwp2hwpx (커밋 2d63dacf48ba934011d66870c7c74c669bba2d8e) https://github.com/neolord0/hwp2hwpx
+- hwplib 1.1.11 https://github.com/neolord0/hwplib (Apache POI 의 일부를 포함)
+- hwpxlib 1.0.9 https://github.com/neolord0/hwpxlib
+
+본 제품은 한글과컴퓨터의 HWP 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}데이터 소스 삭제{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/sources">데이터 소스</a></p>
+<h1>{{ row.name }} 삭제</h1>
+<p>설정과 저장된 비밀 값을 지우고, 이 저장소에서 온 <b>문서 {{ (stat or {}).get("total", 0)|n }}개를 색인에서도 지웁니다.</b> 원본 파일은 건드리지 않습니다. 되돌리려면 저장소를 다시 추가하고 처음부터 색인해야 합니다.</p>
+<p>새 문서만 그만 가져오고 검색은 남기려면 삭제 대신 끄세요.</p>
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="stack"><input type="hidden" name="name" value="{{ row.name }}">
+  <label>확인을 위해 저장소 이름을 적으세요 <input name="confirm" autocomplete="off" required placeholder="{{ row.name }}"></label>
+  <p class="acts"><button class="danger">삭제</button> <a href="/sources">취소</a></p></form>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, pager %}
+{% block title %}문서{% endblock %}
+{% block body %}
+<h1>문서</h1>
+<form method="get" class="filters">
+  <label>상태 <select name="status">
+    <option value="">모두</option>
+    {% for k in ["pending", "processing", "indexed", "empty", "failed", "unsupported", "deleting", "deleted"] %}<option value="{{ k }}"{% if status == k %} selected{% endif %}>{{ STATUS[k][0] }}</option>{% endfor %}
+    <option value="review"{% if status == "review" %} selected{% endif %}>글자 인식 확인 필요</option>
+  </select></label>
+  <label>저장소 <select name="source"><option value="">모두</option>
+    {% for s in names %}<option{% if s == source %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label>이름 <input type="search" name="q" value="{{ q }}" placeholder="파일 이름이나 경로"></label>
+  <button>찾기</button>
+</form>
+<form method="post" action="/documents/reprocess">
+<input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="source" value="{{ source }}"><input type="hidden" name="q" value="{{ q }}">
+<p class="bar"><span>{{ total|n }}개</span>
+  {% if user.admin and rows %}
+  <button data-needs="doc">고른 문서 다시 처리</button>
+  {% if status or source or q %}<button name="all" value="1" data-confirm="찾은 문서 {{ total }}개를 모두 처음부터 다시 처리할까요? 파싱과 임베딩 비용이 다시 듭니다.">찾은 {{ total|n }}개 모두 다시 처리</button>{% endif %}
+  {% endif %}</p>
+{% if rows %}
+<div class="scroll"><table>
+  <thead><tr>{% if user.admin %}<th><input type="checkbox" data-all="doc" aria-label="모두 고르기"></th>{% endif %}<th>문서</th><th>저장소</th><th>상태</th><th>파서</th><th class="num">청크</th><th class="num">걸린 시간</th><th>색인된 때</th></tr></thead>
+  <tbody>{% for d in rows %}
+  <tr>{% if user.admin %}<td><input type="checkbox" name="doc" value="{{ d.doc_id }}" aria-label="{{ d.name }} 고르기"></td>{% endif %}
+    <td><a href="/documents/{{ d.doc_id }}">{{ d.name }}</a></td><td>{{ d.source }}</td>
+    <td>{{ badge(d.status) }}{% if d.review_pages %} <span class="badge warn">{{ d.review_pages }}쪽 확인</span>{% endif %}</td>
+    <td>{{ d.parser or "-" }}</td><td class="num">{{ d.chunk_count|n }}</td><td class="num">{{ d.seconds|sec }}</td><td class="t">{{ d.indexed_at|dt }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<p class="none">{% if status or source or q %}조건에 맞는 문서가 없습니다.{% else %}아직 문서가 없습니다. <a href="/sources">데이터 소스</a>를 추가하고 실행하세요.{% endif %}</p>{% endif %}
+</form>
+{{ pager(page_no, page_no < last, "/documents?" ~ filters ~ "&") }}
+{% endblock %}

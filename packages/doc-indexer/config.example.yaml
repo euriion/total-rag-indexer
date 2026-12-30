@@ -1,0 +1,77 @@
+# 비밀번호와 키는 여기에 적지 않는다. *_env 에 환경 변수 이름만 적는다.
+index: corp-docs            # 모델이나 저장 위치를 바꾸려면 새 이름을 쓴다
+
+state:
+  dsn_env: DATABASE_URL     # postgresql://사용자:비밀번호@호스트/DB
+  # secret_key_env: DOC_INDEXER_SECRET_KEY   # 화면에서 넣은 비밀 값을 암호화할 키. doc-indexer gen-key 로 만든다
+
+sources:                    # 필요한 것만 남긴다. 화면에서 추가할 것이면 이 항목을 통째로 지워도 된다
+  - name: regulations       # 상태 DB 에 남는 이름. 바꾸면 다른 저장소로 본다
+    type: gcs
+    bucket: my-bucket
+    prefix: 규정/
+    exclude: ["*/임시/*"]    # include 와 exclude 는 모든 저장소에서 쓸 수 있다
+  - name: team-drive
+    type: gdrive
+    folder_id: 폴더ID        # 서비스 계정에 이 폴더를 공유해 둔다
+  - name: file-server
+    type: sftp
+    host: sftp.example.com
+    username: indexer
+    path: /share/docs
+    known_hosts: /secrets/known_hosts
+    password_env: SFTP_PASSWORD        # 또는 private_key_path
+  - name: aws
+    type: s3
+    bucket: my-bucket
+    region: ap-northeast-2
+  - name: azure
+    type: azure
+    account_url: https://myaccount.blob.core.windows.net
+    container: docs
+
+parser:
+  engine: paddle            # documentai 를 쓰면 원본이 지정한 리전의 Google 서버로 전송된다
+  engine_options: {mode: auto}   # auto, fast, accurate. GPU 서버가 있으면 vl_server_url 을 더한다
+  chunk_size: 500
+  include_ancestor_headings: true
+
+embedder:                   # 둘 중 하나
+  type: gemma               # 이 컴퓨터 안에서 계산한다
+  model: google/embeddinggemma-2
+  dimension: 768
+  # path: /models/embeddinggemma-2     # 이미지에 넣어 둔 모델 폴더
+# embedder:
+#   type: gemini            # 글이 Google 서버로 전송된다
+#   project: my-project
+#   location: us            # 기본값 없음
+#   model: gemini-embedding-2
+#   dimension: 768
+
+store:                      # 셋 중 하나
+  type: bigquery
+  project: my-project
+  dataset: doc_index
+  table: chunks
+  location: asia-northeast3
+# store: {type: firestore, project: my-project, collection: chunks, location: asia-northeast3}
+# store: {type: weaviate, collection: Chunks, host: weaviate.internal, http_port: 443, grpc_port: 50051, api_key_env: WEAVIATE_API_KEY}
+
+worker:
+  lease_seconds: 300
+  max_attempts: 3
+  max_document_seconds: 3600   # GPU 없이 PaddleOCR-VL 을 쓰면 쪽당 몇 분이 걸리므로 늘린다
+
+# scheduler:
+#   timezone: Asia/Seoul     # 새 스케줄의 기본 시간대, 화면에 보이는 시각
+#   poll_seconds: 10
+#   concurrency: 1           # 동시에 돌릴 실행 수. 하나마다 모델을 메모리에 올린다
+
+# web:
+#   auth: password           # doc-indexer user add 로 만든 사용자
+#   local_roots: [/data]     # 화면에서 '서버 폴더' 로 고를 수 있는 곳. 비우면 고를 수 없다
+#   auth: iap                # 회사 Google 계정 (Identity-Aware Proxy)
+#   auth_options:
+#     audience: /projects/프로젝트번호/locations/asia-northeast3/services/서비스이름
+#     admins: [admin@example.com]
+#     viewers: [staff@example.com]      # 또는 default_role: viewer
