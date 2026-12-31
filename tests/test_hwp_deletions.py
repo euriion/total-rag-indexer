@@ -1,6 +1,6 @@
 import struct
 
-from total_chunker.convert.hwp_deletions import TrackedDeletions, _scan_section, deletion_warning, find_tracked_deletions
+from total_rag_indexer.convert.hwp_deletions import TrackedDeletions, _scan_section, deletion_warning, find_tracked_deletions
 
 
 def rec(tag, level, data):

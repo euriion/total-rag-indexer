@@ -11,7 +11,7 @@ pytest.importorskip("layout_chunker")
 
 from layout_chunker import Block, ChunkConfig, Chunker, Document  # noqa: E402
 
-from total_chunker.chunk import chunk_document  # noqa: E402
+from total_rag_indexer.chunk import chunk_document  # noqa: E402
 
 SAMPLES = Path(__file__).parent.parent / "sample-docs"
 
@@ -66,7 +66,7 @@ def test_wrong_extension_is_parsed_as_real_format(tmp_path, chunker):
 
 
 def _any_hwpx() -> Path:
-    from total_chunker.convert.detect import detect
+    from total_rag_indexer.convert.detect import detect
 
     for path in sorted((SAMPLES / "hwpx").iterdir()):
         if not detect(path).encrypted:

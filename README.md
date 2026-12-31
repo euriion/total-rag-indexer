@@ -1,4 +1,4 @@
-# total-chunker
+# total-rag-indexer
 
 기업 오피스 문서를 벡터 색인용 청크로 만드는 도구입니다. 구형 문서 변환과, 상위 제목이 붙은 청크 만들기까지 됩니다.
 
@@ -16,13 +16,13 @@ LibreOffice 와 [uv](https://docs.astral.sh/uv/) 가 필요합니다. hwp 변환
 
 ```bash
 uv sync
-uv run total-chunker convert sample-docs/hwp -o out
+uv run total-rag-indexer convert sample-docs/hwp -o out
 ```
 
 Python 코드에서는 이렇게 씁니다.
 
 ```python
-from total_chunker.convert import convert_file
+from total_rag_indexer.convert import convert_file
 
 result = convert_file("보고서.hwp", "out")
 print(result.status, result.output, result.warnings)
@@ -38,7 +38,7 @@ print(result.status, result.output, result.warnings)
 
 ```bash
 uv sync --extra chunk
-uv run total-chunker chunk sample-docs/hwpx sample-docs/docx -o out
+uv run total-rag-indexer chunk sample-docs/hwpx sample-docs/docx -o out
 ```
 
 구형 문서는 먼저 변환한 뒤 나눕니다. 결과는 `out/chunks/*.jsonl` 에 한 줄에 청크 하나로, 문서별 상태와 경고는 `out/manifest.jsonl` 에 남습니다.
@@ -66,7 +66,7 @@ uv sync --extra indexer
 `status`, `logs` 로 상태와 기록을 보고, `./webapp.sh cmd search "질문"` 으로 검색해 볼 수 있습니다. Mac 을 다시 켠 뒤에는 `start` 를 다시 실행해야 합니다.
 
 - 설정은 `doc-indexer.local.yaml` 입니다. '서버 폴더' 로 고를 수 있는 곳은 `web.local_roots` 에 적습니다.
-- DB, 키, 모델, 로그는 `~/Library/Application Support/total-chunker/` 에 있습니다. `secret.key` 를 잃으면 화면에서 저장한 비밀 값을 풀 수 없습니다.
+- DB, 키, 모델, 로그는 `~/Library/Application Support/total-rag-indexer/` 에 있습니다. `secret.key` 를 잃으면 화면에서 저장한 비밀 값을 풀 수 없습니다.
 - 임베딩과 벡터 저장소가 모두 이 컴퓨터 안에서 돕니다. 벡터 저장소는 써 보기용이라 문서가 많으면 느립니다.
 
 ## 폴더

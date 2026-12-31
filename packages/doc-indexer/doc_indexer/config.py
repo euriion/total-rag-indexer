@@ -77,7 +77,7 @@ class ParserConfig:
     chunk_size: int = 500
     include_ancestor_headings: bool = True
     merge_below: int = 100
-    converter: str = "total_chunker.convert:convert_file"
+    converter: str = "total_rag_indexer.convert:convert_file"
 
 
 @dataclass(frozen=True)

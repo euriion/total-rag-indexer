@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 import xlrd
 
-from total_chunker.convert import convert_file, engines, pipeline
-from total_chunker.convert.detect import detect
-from total_chunker.convert.inventory import Inventory
+from total_rag_indexer.convert import convert_file, engines, pipeline
+from total_rag_indexer.convert.detect import detect
+from total_rag_indexer.convert.inventory import Inventory
 
 SAMPLES = Path(__file__).parent.parent / "sample-docs"
 DATA = Path(__file__).parent / "data"

@@ -9,7 +9,7 @@ description = "원격 저장소의 문서를 가져와 청킹하고 벡터 저�
 requires-python = ">=3.10"
 dependencies = ["psycopg[binary]>=3.2", "pyyaml>=6", "cronsim>=2.6", "cryptography>=44", "tzdata"]
 
-# 쓰는 저장소만 골라서 설치한다. 파싱에는 layout-chunker 가, 구형 문서에는 total-chunker 가 따로 필요하다.
+# 쓰는 저장소만 골라서 설치한다. 파싱에는 layout-chunker 가, 구형 문서에는 total-rag-indexer 가 따로 필요하다.
 [project.optional-dependencies]
 gcs = ["google-cloud-storage>=3"]
 gdrive = ["google-api-python-client>=2.150", "google-auth>=2.35"]

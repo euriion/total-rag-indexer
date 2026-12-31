@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# src/total_chunker/convert/vendor/hwp2hwpx-cli.jar 를 다시 만든다.
+# src/total_rag_indexer/convert/vendor/hwp2hwpx-cli.jar 를 다시 만든다.
 # hwp2hwpx 는 Maven 저장소에 올라와 있지 않아, 고정한 커밋의 소스를 받아 컴파일한다.
 # 필요한 것: git, curl, uv (Java 는 jdk4py 가 제공)
 set -euo pipefail
@@ -10,7 +10,7 @@ HWPXLIB=1.0.9
 ECJ=3.40.0 # Eclipse 컴파일러. jdk4py 에는 javac 가 없어서 대신 쓴다
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-VENDOR="$ROOT/src/total_chunker/convert/vendor"
+VENDOR="$ROOT/src/total_rag_indexer/convert/vendor"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 JAVA=$(cd "$ROOT" && uv run python -c "import jdk4py; print(jdk4py.JAVA)")

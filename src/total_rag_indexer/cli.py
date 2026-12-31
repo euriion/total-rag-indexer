@@ -1,4 +1,4 @@
-"""명령줄: total-chunker convert|chunk 파일또는폴더... -o 출력폴더"""
+"""명령줄: total-rag-indexer convert|chunk 파일또는폴더... -o 출력폴더"""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def _default_runtime() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="total-chunker")
+    parser = argparse.ArgumentParser(prog="total-rag-indexer")
     commands = parser.add_subparsers(dest="command", required=True)
     convert = commands.add_parser("convert", help="doc, ppt, xls, hwp 를 docx, pptx, xlsx, hwpx 로 바꾼다")
     convert.add_argument("paths", nargs="+", type=Path, help="파일이나 폴더")

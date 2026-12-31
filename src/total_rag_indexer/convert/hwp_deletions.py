@@ -5,7 +5,7 @@ hwpx 에 보통 글로 들어간다. 변환 전에 이 검사를 불러 경고�
 
     warning = deletion_warning("보고서.hwp")   # 문제가 없으면 None
 
-명령으로도 쓸 수 있다: python -m total_chunker.convert.hwp_deletions 파일.hwp ...
+명령으로도 쓸 수 있다: python -m total_rag_indexer.convert.hwp_deletions 파일.hwp ...
 필요한 패키지: olefile (BSD)
 """
 from __future__ import annotations

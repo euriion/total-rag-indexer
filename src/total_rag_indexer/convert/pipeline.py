@@ -76,7 +76,7 @@ def convert_file(source: Path | str, out_dir: Path | str, timeout: float = 120.0
             # 맥은 한글 파일 이름을 자모로 풀어 돌려준다. 리눅스에서도 같은 이름이 되도록 합친다
             stem = unicodedata.normalize("NFC", source.stem)
             target = out_dir / f"{stem}.{digest[:8]}.{target_kind}"
-            with tempfile.TemporaryDirectory(prefix="total-chunker-") as tmp:
+            with tempfile.TemporaryDirectory(prefix="total-rag-indexer-") as tmp:
                 if target_kind == "hwpx":
                     produced = _convert_hwp(source, Path(tmp), found.kind, timeout, result)
                 else:

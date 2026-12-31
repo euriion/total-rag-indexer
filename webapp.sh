@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-HOME_DIR="$HOME/Library/Application Support/total-chunker"   # DB 와 키. 이 폴더는 동기화되므로 밖에 둔다
+HOME_DIR="$HOME/Library/Application Support/total-rag-indexer"   # DB 와 키. 이 폴더는 동기화되므로 밖에 둔다
 PG=/Applications/Postgres.app/Contents/Versions/19/bin
 RUN="$HOME_DIR/run"; LOGS="$HOME_DIR/logs"; DATA="$HOME_DIR/pgdata"
 PORT="${WEBAPP_PORT:-8080}"

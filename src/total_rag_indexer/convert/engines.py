@@ -81,7 +81,7 @@ def find_soffice() -> str:
 def libreoffice(source: Path, target: Path, timeout: float, source_kind: str) -> list[str]:
     """실행마다 전용 프로필을 써서 여러 변환을 동시에 돌려도 서로 막지 않게 한다."""
     kind = target.suffix.lstrip(".")
-    with tempfile.TemporaryDirectory(prefix="total-chunker-lo-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="total-rag-indexer-lo-") as tmp:
         work = Path(tmp)
         profile = work / "profile"
         (profile / "user").mkdir(parents=True)

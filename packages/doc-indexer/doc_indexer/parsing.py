@@ -1,4 +1,4 @@
-"""변환기(total_chunker)와 청커(layout_chunker)를 부르는 유일한 곳."""
+"""변환기(total_rag_indexer)와 청커(layout_chunker)를 부르는 유일한 곳."""
 from __future__ import annotations
 
 from collections import Counter
@@ -67,7 +67,7 @@ class DocumentParser:
             if r.status not in ("converted", "passthrough"):
                 raise PermanentError(f"문서 변환 실패: {getattr(r, 'error', None) or r.status}")
             if r.status == "converted":
-                converter = str(getattr(r, "engine", None) or "total_chunker")
+                converter = str(getattr(r, "engine", None) or "total_rag_indexer")
                 seconds["convert"] = perf_counter() - t
             warnings += [str(w) for w in getattr(r, "warnings", None) or []]
             path = Path(r.output)

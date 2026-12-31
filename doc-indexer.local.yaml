@@ -11,11 +11,11 @@ parser:
     engine: onnxruntime       # Intel Mac 의 PaddlePaddle 은 메모리를 계속 쓴다
 
 embedder:                     # 글이 밖으로 나가지 않는다
-  type: total_chunker.local_index:OnnxGemmaEmbedder
-  path: ~/Library/Application Support/total-chunker/models/embeddinggemma-2-onnx
+  type: total_rag_indexer.local_index:OnnxGemmaEmbedder
+  path: ~/Library/Application Support/total-rag-indexer/models/embeddinggemma-2-onnx
 
 store:
-  type: total_chunker.local_index:PostgresStore
+  type: total_rag_indexer.local_index:PostgresStore
 
 scheduler:
   timezone: Asia/Seoul
@@ -24,4 +24,4 @@ scheduler:
 web:
   auth: password
   local_roots:                # 화면에서 '서버 폴더' 로 고를 수 있는 곳
-    - ~/d/workspace/total-chunker/sample-docs
+    - ~/d/workspace/total-rag-indexer/sample-docs
