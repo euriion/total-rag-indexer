@@ -28,8 +28,14 @@ class FakeEngine:
         return Document([Block("heading", "제1장 총칙", page=1), Block("text", "본문", page=1)], str(path), "fake")
 
 
+def _files(extension: str) -> list[Path]:
+    """샘플은 저장소에 없다. python sample-docs/download.py 로 받지 않았으면 빈 목록이다."""
+    folder = SAMPLES / extension
+    return sorted(folder.iterdir()) if folder.is_dir() else []
+
+
 def sample(extension: str, name: str) -> Path:
-    for path in (SAMPLES / extension).iterdir():
+    for path in _files(extension):
         if unicodedata.normalize("NFC", path.name) == name:
             return path
     pytest.skip(f"샘플이 없습니다: {name}")
@@ -68,7 +74,7 @@ def test_wrong_extension_is_parsed_as_real_format(tmp_path, chunker):
 def _any_hwpx() -> Path:
     from total_rag_indexer.convert.detect import detect
 
-    for path in sorted((SAMPLES / "hwpx").iterdir()):
+    for path in _files("hwpx"):
         if not detect(path).encrypted:
             return path
     pytest.skip("hwpx 샘플이 없습니다")

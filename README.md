@@ -89,4 +89,4 @@ uv run pytest
 ./java/hwp2hwpx-cli/build.sh   # hwp2hwpx 실행 파일(jar)을 다시 만들 때만
 ```
 
-시험용 문서의 출처와 이용 조건은 `sample-docs/SOURCES.csv` 에 있습니다.
+시험용 문서는 저장소에 넣지 않았습니다. `python sample-docs/download.py` 로 원래 출처에서 받습니다. 시험용 문서의 출처와 이용 조건은 `sample-docs/SOURCES.csv` 에 있습니다. 샘플이 없으면 샘플을 쓰는 테스트는 건너뜁니다.

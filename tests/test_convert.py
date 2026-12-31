@@ -22,8 +22,15 @@ def nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text)
 
 
+def samples(folder: str) -> list[Path]:
+    """샘플은 저장소에 없다. python sample-docs/download.py 로 받지 않았으면 건너뛴다."""
+    found = sorted((SAMPLES / folder).iterdir()) if (SAMPLES / folder).is_dir() else []
+    return found or pytest.skip(f"샘플이 없습니다: {folder}")
+
+
 def sample(folder: str, start: str) -> Path:
-    return next(p for p in (SAMPLES / folder).iterdir() if nfc(p.name).startswith(start))
+    path = next((p for p in samples(folder) if nfc(p.name).startswith(start)), None)
+    return path or pytest.skip(f"샘플이 없습니다: {folder}/{start}")
 
 
 def _has_soffice() -> bool:
@@ -41,8 +48,7 @@ needs_soffice = pytest.mark.skipif(not _has_soffice(), reason="LibreOffice 가 �
 
 @pytest.mark.parametrize("folder", ["doc", "ppt", "xls", "hwp", "docx", "pptx", "xlsx", "hwpx", "pdf", "html", *IWORK])
 def test_detects_real_format(folder):
-    files = list((SAMPLES / folder).iterdir())
-    assert files
+    files = samples(folder)
     for path in files:
         found = detect(path)
         assert found.kind == ("iwork" if folder in IWORK else folder), path.name
@@ -69,7 +75,7 @@ def test_wrong_extension_is_warned(tmp_path):
 @needs_soffice
 @pytest.mark.parametrize("folder", ["doc", "ppt"])
 def test_office_keeps_headings_tables_images(folder, tmp_path):
-    result = convert_file(SAMPLES / folder / f"docling_legacy_sample.{folder}", tmp_path)
+    result = convert_file(sample(folder, "docling_legacy_sample."), tmp_path)
     assert result.status == "converted", result.error
     assert result.inventory.headings >= 2
     assert result.inventory.tables == 1

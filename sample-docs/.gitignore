@@ -1,0 +1,6 @@
+# 문서는 커밋하지 않고 download.py 로 받는다
+*
+!.gitignore
+!README.md
+!SOURCES.csv
+!download.py
