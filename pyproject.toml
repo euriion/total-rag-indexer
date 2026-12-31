@@ -3,6 +3,8 @@ name = "total-rag-indexer"
 version = "0.1.0"
 description = "기업 오피스 문서를 벡터 색인용 청크로 만드는 도구"
 requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = [
     "jdk4py>=21",         # hwp2hwpx 실행용 Java 런타임 (별도 Java 설치 불필요)
     "lxml>=5",

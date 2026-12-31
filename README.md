@@ -50,8 +50,6 @@ uv run total-rag-indexer chunk sample-docs/hwpx sample-docs/docx -o out
 
 토크나이저(글을 토큰으로 세는 파일)와 OCR 모델은 처음 쓸 때 내려받습니다. 위치는 `LAYOUT_CHUNKER_TOKENIZER`(토크나이저 파일)와 `PADDLE_PDX_CACHE_HOME`(OCR 모델 폴더)으로 바꿀 수 있습니다. 이 폴더에는 `.cache/gemma3.spiece.model` 과 `.cache/paddlex` 에 받아 두었습니다.
 
-어떤 문서가 잘 되고 안 되는지는 `__dev__/test-results/` 를 보세요.
-
 ## 관리 화면 (이 Mac)
 
 데이터 소스, 진행 상황, 스케줄을 관리하는 웹앱입니다. [Postgres.app](https://postgresapp.com/) 19 와 임베딩 모델 `onnx-community/embeddinggemma-2-ONNX` 가 필요하며, 이 Mac 에는 둘 다 있습니다.
@@ -73,7 +71,6 @@ uv sync --extra indexer
 
 - `packages/layout-chunker/`: 청킹 패키지. 고치지 않고 통째로 바꿔 끼웁니다.
 - `packages/doc-indexer/`: 저장소에서 문서를 가져와 벡터 저장소까지 넣는 파이프라인과 관리 화면. PostgreSQL 이 필요하며 `uv sync --extra indexer` 로 설치합니다.
-- `__dev__/worklog/`, `__dev__/test-results/`: 작업 기록과 시험 결과
 
 ## 알아둘 점
 
@@ -90,3 +87,7 @@ uv run pytest
 ```
 
 시험용 문서는 저장소에 넣지 않았습니다. `python sample-docs/download.py` 로 원래 출처에서 받습니다. 시험용 문서의 출처와 이용 조건은 `sample-docs/SOURCES.csv` 에 있습니다. 샘플이 없으면 샘플을 쓰는 테스트는 건너뜁니다.
+
+## 라이선스
+
+Apache License 2.0 입니다. 전문은 `LICENSE` 에 있습니다. 함께 넣은 hwp2hwpx 와 한자 음 자료의 출처와 조건은 각 폴더의 `NOTICE.txt` 에 있고, 시험용 문서의 권리는 원저작자에게 있습니다.
