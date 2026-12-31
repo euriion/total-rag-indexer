@@ -1,6 +1,8 @@
 # doc-indexer
 
-원격 저장소의 문서를 가져와 청킹하고, 임베딩해서 벡터 저장소에 색인하는 파이프라인입니다.
+사내 문서를 Gemini 에이전트가 찾아 쓸 수 있게 색인하는 파이프라인입니다. 원격 저장소의 문서를 가져와 청킹하고, 임베딩해서 BigQuery, Firestore 같은 벡터 저장소에 넣습니다.
+프로젝트 전체의 목적과 계획은 [맨 위 README](../../README.md)에 있습니다.
+
 파싱과 청킹은 `layout-chunker`(0.2.1 이상), 구형 문서(doc, ppt, xls, hwp) 변환은 `total-rag-indexer` 를 불러 씁니다.
 
 ```
@@ -138,5 +140,7 @@ FROM doc_indexer.runs WHERE started_at > now() - interval '7 days' GROUP BY 1;
 ## 아직 안 되는 것
 
 - 원본 저장소의 열람 권한은 가져오지 않습니다. 색인을 조회할 수 있으면 모든 문서의 내용이 보입니다.
+- 테넌트를 나누는 기능이 없습니다. 섞이면 안 되는 자료는 `index`, 벡터 저장 위치, 상태 DB 를 따로 두고 운영하세요. 관리 화면의 사용자는 상태 DB 하나를 함께 씁니다.
+- Agent Search, Spanner 에 넣는 부품과 사내 데이터베이스 연동은 아직 없습니다.
 - Google Drive 의 바로가기, 설문지, 그림은 건너뜁니다.
 - 확인한 범위와 확인하지 못한 것은 `WORKLOG.md` 에 있습니다.
