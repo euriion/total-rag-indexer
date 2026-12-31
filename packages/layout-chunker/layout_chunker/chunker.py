@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 from .model import Block, Document
+from .readings import annotate, is_korean_text
 from .tokens import TokenCounter, gemma_counter
 
 
@@ -14,6 +15,7 @@ class ChunkConfig:
     chunk_size: int = 500  # 상위 제목까지 포함한 상한. Agent Search 와 같은 100~500
     include_ancestor_headings: bool = True  # Agent Search 의 기본값은 False
     merge_below: int = 100  # 이보다 작은 절은 같은 상위 제목을 가진 다음 절과 합친다. 0 이면 끈다
+    hanja_readings: bool = True  # 한자 옆에 한글 음을 붙인다: 江陵(강릉)
 
     def __post_init__(self) -> None:
         if not 100 <= self.chunk_size <= 500:
@@ -114,7 +116,7 @@ class Chunker:
 
     def chunk(self, doc: Document) -> list[Chunk]:
         drafts: list[_Draft] = []
-        for sec in _sections(doc.blocks):
+        for sec in _sections(self._with_readings(doc.blocks)):
             drafts.extend(self._pack(sec))
         drafts = self._merge(drafts)
         doubtful = {p.page for p in doc.pages if p.needs_review}
@@ -137,6 +139,13 @@ class Chunker:
                 )
             )
         return chunks
+
+    def _with_readings(self, blocks: list[Block]) -> list[Block]:
+        """원래 Document 는 고치지 않고 음을 붙인 사본을 만든다."""
+        if not self.config.hanja_readings or not is_korean_text(t for b in blocks for t in (b.text, *(c for r in b.rows or [] for c in r))):
+            return blocks
+        return [replace(b, text=b.text if b.kind == "code" else annotate(b.text),
+                        rows=[[annotate(c) for c in r] for r in b.rows] if b.rows else b.rows) for b in blocks]
 
     # -- 상위 제목 --------------------------------------------------------
     def _prefix(self, path: tuple[_Head, ...]) -> str:

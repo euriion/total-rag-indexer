@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "layout-chunker"
-version = "0.3.0"
+version = "0.5.0"
 description = "상위 제목을 유지하는 레이아웃 기반 문서 청커"
 requires-python = ">=3.10"
 dependencies = ["lxml>=5", "sentencepiece>=0.2"]

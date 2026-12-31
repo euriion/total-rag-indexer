@@ -17,6 +17,7 @@ _ROMAN_ASCII = r"(?=[IVX])(?:X{0,3})(?:IX|IV|V?I{0,3})"
 FAMILIES: list[tuple[str, float, re.Pattern[str]]] = [
     (name, rank, re.compile(rx))
     for name, rank, rx in [
+        ("고시", 8, r"[①-⑳○◎●]?\s*[가-힣\u4e00-\u9fff]{0,12}\s*(?:고시|공고|훈령|예규|告示|公告|訓令|例規)\s*[제第]\s*[\d,\-]+\s*[호號]\s*$"),
         ("부칙", 5, r"(?:부\s*칙|별\s*표|별\s*지|부\s*록|붙\s*임|참\s*고(?=\s*\d)|Appendix\b|APPENDIX\b|Annex\b)(?=$|[\s\d\[(<:.])"),
         ("편", 10, rf"[제第]\s*{_N}\s*[편編]|(?:Part|PART)\s+[\dIVX]+"),
         ("부", 12, rf"[제第]\s*{_N}\s*[부部](?=\s|$)"),
@@ -46,7 +47,7 @@ _SENTENCE_END = re.compile(r"(?:[다요함됨음임]\s*[.。]|[。;,:：])\s*$|[
 _TOC_LINE = re.compile(r"(?:[.·…‥]\s*){3,}\s*\d*\s*$|\t\s*\d+\s*$")
 
 _DATE_LINE = re.compile(r"^[\[(<]?\s*['‘’]?\d{2,4}\s*[.년/-]\s*\d{1,2}\s*[.월/-]?[\d\s.일()월화수목금토~,:-]*[\])>]?$")
-_BODY_BULLET = re.compile(r"^\s*(?:[-–—*※·•ㆍ◦○◯●ㅇ▪☞→]|<|\d+\s*$)")
+_BODY_BULLET = re.compile(r"^\s*(?:[-–—*※·•ㆍ◦○◯●ㅇ▪☞→⇨⇒➡➜➔]|<|\d+\s*$)")
 _BOX_NUMBER = re.compile(r"^([Ⅰ-Ⅻ]+|[IVX]+|\d{1,2}|(?:붙\s*임|참\s*고(?=\s*\d)|별\s*첨|부\s*록)\s*\d*)\s*[.．]?$")
 
 # 문단 앞에 붙은 "제1조(목적) 이 규정은 ..." 을 제목과 본문으로 나눈다.
@@ -133,7 +134,9 @@ def promote_by_style(blocks: list[Block]) -> None:
         if b.kind != "text" or not looks_like_heading(b.text, 60) or _BODY_BULLET.match(b.text):
             continue
         bigger = bool(body_size and b.font_size and b.font_size > body_size * 1.1)
-        if bigger or (b.bold and bold_is_special):
+        # "(전략4) ..." 처럼 번호가 붙은 전략, 과제 이름은 본문보다 조금만 커도 제목이다.
+        named = (marker(b.text) or ("",))[0] == "전략" and bool(body_size and b.font_size and b.font_size > body_size)
+        if bigger or named or (b.bold and bold_is_special):
             b.kind, b.level = "heading", None
 
 
@@ -242,10 +245,14 @@ def _keys(heads: list[Block], size_tolerance: float) -> list[float]:
         if not clusters or s < clusters[-1] * (1 - size_tolerance):
             clusters.append(s)
 
+    notices = [h.font_size for h, m in zip(heads, marks) if m and m[0] == "고시" and h.font_size]
     keys = []
     for h, m in zip(heads, marks):
         if m:
             keys.append(m[1])
+            continue
+        if notices and h.font_size and h.font_size >= median(notices) * 1.5:
+            keys.append(7.5)  # 관보의 "휘보" 처럼 고시 번호보다 훨씬 큰 제목은 새 난의 이름이다
             continue
         if not h.font_size:
             keys.append(_UNNUMBERED)
@@ -262,6 +269,11 @@ def _keys(heads: list[Block], size_tolerance: float) -> list[float]:
         else:
             keys.append(hit[0] - 0.05 - 0.001 * (len(clusters) - idx))
     return keys
+
+
+def _number(text: str) -> list[str]:
+    m = marker(text)
+    return re.findall(r"\d+", re.match(r"[\d.\-]+", text.strip()).group()) if m and m[0].startswith("숫자.") else []
 
 
 def assign_levels(blocks: list[Block], size_tolerance: float = 0.12) -> None:
@@ -282,14 +294,22 @@ def assign_levels(blocks: list[Block], size_tolerance: float = 0.12) -> None:
         heads = heads[1:]
     keys = dict(zip(map(id, heads), _keys(heads, size_tolerance))) if heads else {}
     stack: list[float] = []
+    numbers: list[list[str]] = []  # stack 에 있는 제목의 번호. "4-1." 이면 ["4", "1"]
     for b in blocks:
         if b.kind == "title":
-            stack, b.level = [], 0
+            stack, numbers, b.level = [], [], 0
         elif id(b) in toc:
-            stack, b.level = [], 1
+            stack, numbers, b.level = [], [], 1
         elif b.kind == "heading":
             key = keys[id(b)]
-            while stack and stack[-1] >= key:
+            number = _number(b.text)
+            while stack and (
+                stack[-1] >= key
+                # "4-1." 은 "10." 의 하위 제목이 아니다. 통계표 부록처럼 번호가 처음부터 다시 시작한 것이다.
+                or b.level is None and len(number) > 1 and numbers[-1] and numbers[-1][0] != number[0]
+            ):
                 stack.pop()
+                numbers.pop()
             stack.append(key)
+            numbers.append(number)
             b.level = len(stack)

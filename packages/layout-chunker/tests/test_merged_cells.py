@@ -80,3 +80,26 @@ def test_hidden_sheet_is_reported(tmp_path):
     wb.save(tmp_path / "a.xlsx")
     doc = parse(tmp_path / "a.xlsx")
     assert "비밀" not in str(tables(doc)) and any("원가" in w for w in doc.warnings)
+
+
+def test_rows_beside_a_merged_name_are_not_headers():
+    cells = [(0, 0, 3, 1, "본관"), (0, 1, 1, 1, "일반"), (0, 2, 1, 1, "67"), (0, 3, 1, 1, "37"),
+             (1, 1, 1, 1, "아동"), (1, 2, 1, 1, "5"), (1, 3, 1, 1, "-"),
+             (2, 1, 1, 1, "참고"), (2, 2, 1, 1, "91"), (2, 3, 1, 1, "-"),
+             (3, 0, 1, 1, "분관"), (3, 1, 1, 1, "일반"), (3, 2, 1, 1, "8"), (3, 3, 1, 1, "2")]
+    assert grow_header(cells, 1) == 1
+    assert build_grid(cells, 1)[1:3] == [["본관", "아동", "5", "-"], ["본관", "참고", "91", "-"]]
+
+
+def test_year_row_under_merged_header_is_still_a_header():
+    cells = [(0, 0, 2, 1, "구분"), (0, 1, 1, 2, "건수"), (1, 1, 1, 1, "2023"), (1, 2, 1, 1, "2024"),
+             (2, 0, 1, 1, "가"), (2, 1, 1, 1, "1"), (2, 2, 1, 1, "2")]
+    assert grow_header(cells, 1) == 2
+
+
+def test_long_note_beside_the_header_appears_once():
+    note = "이 자금은 명절을 앞두고 어려움을 겪는 기업에 특별히 지원하는 것으로, 한도와 금리는 은행마다 다를 수 있습니다."
+    cells = [(0, 0, 1, 1, "은행"), (0, 1, 1, 1, "금액"), (0, 2, 3, 1, note), (1, 0, 1, 1, "가"), (1, 1, 1, 1, "10"),
+             (2, 0, 1, 1, "나"), (2, 1, 1, 1, "20")]
+    n = grow_header(cells, 1)
+    assert n == 1 and sum(note in c for r in build_grid(cells, n) for c in r) == 1

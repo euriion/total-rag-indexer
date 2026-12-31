@@ -24,7 +24,10 @@ def _paddle() -> LayoutEngine:
 
 
 def parse(path: str | Path, engine: LayoutEngine | None = None) -> Document:
-    """문서를 읽고 모든 제목에 단계를 매긴다. engine 을 주지 않으면 PaddleOCR 을 쓴다."""
+    """문서를 읽고 모든 제목에 단계를 매긴다. engine 을 주지 않으면 PaddleOCR 을 쓴다.
+
+    engine 은 pdf, 이미지, 그리고 그림으로만 된 pptx 슬라이드를 읽는 데 쓴다.
+    """
     ext = Path(path).suffix.lower()
     if ext in LEGACY_EXT:
         raise ValueError(f"{ext} 는 먼저 {LEGACY_EXT[ext]} 로 변환해야 합니다")
@@ -41,7 +44,7 @@ def parse(path: str | Path, engine: LayoutEngine | None = None) -> Document:
     elif ext in DOCLING_EXT:
         from .readers.docling_reader import read_docling
 
-        doc = read_docling(path)
+        doc = read_docling(path, lambda: engine or _paddle())
     else:
         raise ValueError(f"지원하지 않는 형식입니다: {ext or path}")
     if ext not in (".xlsx", ".numbers"):

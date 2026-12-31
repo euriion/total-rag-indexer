@@ -150,13 +150,13 @@ def check_page(res: dict, pdf_text: PdfText | None = None, th: Thresholds = Thre
     return reasons, signals
 
 
-def _content(res: dict) -> str:
+def result_text(res: dict) -> str:
     return "".join(re.sub(r"<[^>]+>|\W", "", b["block_content"] or "") for b in res["parsing_res_list"] if b["block_label"] not in _FIGURE)
 
 
 def check_replacement(old: dict, new: dict, pdf_text: PdfText | None = None) -> tuple[bool, str | None]:
     """다시 읽은 결과를 (쓸지, 확인이 필요한 이유) 로 돌려준다. 다시 읽었다고 무조건 낫다고 보지 않는다."""
-    n_old, n_new = len(_content(old)), len(_content(new))
+    n_old, n_new = len(result_text(old)), len(result_text(new))
     if not n_new or n_new < n_old * 0.5:
         return False, f"PaddleOCR-VL 결과가 더 짧아 쓰지 않음 ({n_old}자, {n_new}자)"
     if usable_text_layer(old, pdf_text):

@@ -212,3 +212,12 @@ def test_mixed_numbers_are_fixed_or_flagged():
     # 숫자 줄이 하나뿐이면 열을 알 수 없으므로 고치지 않고 알린다.
     res_, ws = page([["합계 1.5", "2.5"], ["3.5", "4.5"]], [["합계", "1.5", "2.5", "3.5", "4.5"]])
     assert mixed_rows(res_, ws) == (1, 1, False)
+
+
+def test_sentence_reporting_figures_is_not_a_heading():
+    from layout_chunker.readers.paddle import _reports_values
+
+    assert _reports_values("3 ’26년 11월 대구의 제조업 업황 BSI*는 68p (전월대비 보합) 비제조업 업황 BSI는 80p (전월대비 3p 상승)")
+    assert _reports_values("□ 생활물가지수*는 전월대비 0.2%, 전년동월대비 2.8% 각각 상승")
+    assert not _reports_values("2. 소비자물가지수 부문별 동향")
+    assert not _reports_values("제3장 2026년 요금 인상")

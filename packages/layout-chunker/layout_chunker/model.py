@@ -1,6 +1,7 @@
 """모든 파서가 공통으로 만들어 내는 문서 구조."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 # title/heading 은 계층을 만들고, 나머지는 본문이 된다.
@@ -61,7 +62,8 @@ def split_banners(cells: list[Cell]) -> tuple[list[str], list[Cell]]:
         top = [x for x in cells if x[0] == 0]
         rest = [x for x in cells if x[0] > 0]
         texts = [x for x in top if x[4].strip()]
-        if not rest or len(texts) != 1 or texts[0][3] < n_cols:
+        # "(단위 : 건, 억원)" 은 표의 폭만큼 병합하지 않고 한 칸에만 적는 일이 많다.
+        if not rest or len(texts) != 1 or texts[0][3] < n_cols and not _UNIT.match(texts[0][4]):
             break
         height = texts[0][2]
         banners.append(texts[0][4])
@@ -71,14 +73,29 @@ def split_banners(cells: list[Cell]) -> tuple[list[str], list[Cell]]:
     return banners, cells
 
 
+_UNIT = re.compile(r"\s*[(\[<〈※*]?\s*단\s*위\s*[:：]")
+_DATA = re.compile(r"[-–−+△▲▽▼(]?\s?\d[\d,.]*\s*(?:%p?|원|명|개|건|권|점)?\)?|[-–−]")
+_YEAR = re.compile(r"(?:19|20)\d\d")
+
+
+def _is_data_row(cells: list[Cell], row: int) -> bool:
+    """값(숫자나 -)이 절반 넘게 놓인 행. 연도만 늘어선 행은 머리글일 수 있다."""
+    texts = [t.strip() for r, _, _, _, t in cells if r == row and t.strip()]
+    values = [t for t in texts if _DATA.fullmatch(t) and not _YEAR.fullmatch(t)]
+    return len(values) * 2 > len(texts)
+
+
 def grow_header(cells: list[Cell], header_rows: int) -> int:
     """병합된 머리글이 아래 행까지 이어지면 그 행도 머리글로 본다. 예: "2024년" 아래의 "건수 | 금액" """
     n_rows = max((r + rs for r, _, rs, _, _ in cells), default=0)
     n = header_rows
     while n < min(n_rows - 1, 5):
-        tall = max((r + rs for r, _, rs, _, _ in cells if r < n), default=n)
+        tall = max((r + rs for r, _, rs, _, t in cells if r < n and len(t) <= _LONG), default=n)
         if tall > n:
-            n = min(tall, n_rows - 1)
+            # 왼쪽 이름 칸만 아래로 병합된 표에서는 그 옆이 자료 행이다.
+            if _is_data_row(cells, n):
+                break
+            n = min(tall, n_rows - 1) if not any(_is_data_row(cells, r) for r in range(n, min(tall, n_rows - 1))) else n + 1
             continue
         wide = [(c, c + cs) for r, c, rs, cs, t in cells if r + rs == n and cs > 1 and t.strip()]
         below = [(c, cs, t.strip()) for r, c, _, cs, t in cells if r == n]
@@ -105,11 +122,11 @@ def build_grid(cells: list[Cell], header_rows: int = 1) -> list[list[str]]:
     grid = [[""] * n_cols for _ in range(n_rows)]
     for r, c, rs, cs, text in cells:
         for rr in range(r, r + rs):
-            if rr > r and rr >= header_rows and len(text) > _LONG:
+            if rr > r and len(text) > _LONG:
                 break
             for cc in range(c, c + cs):
                 if cc == c or r + rs < header_rows:
                     grid[rr][cc] = text
-    # 위에서 내려온 병합 글뿐인 행은 같은 내용의 되풀이다.
+    # 위에서 내려온 병합 글뿐인 행은 같은 내용의 되풀이다. 글이 하나도 없는 행도 뺀다.
     own = {r for r, _, _, _, t in cells if t.strip()}
-    return [row for r, row in enumerate(grid) if r < header_rows or r in own or not any(row)]
+    return [row for r, row in enumerate(grid) if r < header_rows or r in own]

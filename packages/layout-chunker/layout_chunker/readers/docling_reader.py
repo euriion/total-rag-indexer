@@ -2,15 +2,19 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from lxml import etree
 
 from ..headings import looks_like_heading
 from ..model import Block, Document, build_grid, grow_header, split_banners
 from .docx_revisions import accept_revisions
+from .slides import read_picture_slides
 
 _SKIP = {"page_header", "page_footer", "document_index", "picture", "chart", "empty_value"}
 _KIND = {"code": "code", "formula": "formula", "caption": "caption", "footnote": "footnote", "list_item": "list_item"}
@@ -75,8 +79,12 @@ def from_docling(d, source: str = "", *, trust_levels: bool = True) -> Document:
         blocks.append(block)
     doc = Document(blocks, source, "docling")
     if skipped_pictures:
-        doc.warnings.append(f"그림 {skipped_pictures}개 안의 글자는 읽지 않았습니다")
+        doc.warnings.append(_unread(skipped_pictures))
     return doc
+
+
+def _unread(n: int) -> str:
+    return f"그림 {n}개 안의 글자는 읽지 않았습니다"
 
 
 def _hidden_sheets(path: str | Path) -> list[str]:
@@ -85,8 +93,14 @@ def _hidden_sheets(path: str | Path) -> list[str]:
     return [e.get("name", "") for e in book.iter("{*}sheet") if e.get("state") in ("hidden", "veryHidden")]
 
 
-def read_docling(path: str | Path) -> Document:
+def read_docling(path: str | Path, engine: Callable[[], Any] | None = None) -> Document:
+    """engine 은 OCR 엔진을 만드는 함수다. 그림뿐인 슬라이드가 있을 때만 부른다."""
     doc = _read(path)
+    if Path(path).suffix.lower() == ".pptx" and engine:
+        skipped = [w for w in doc.warnings if w.endswith("안의 글자는 읽지 않았습니다")]
+        if skipped and (done := read_picture_slides(doc, path, engine)):
+            left = int(re.search(r"\d+", skipped[0]).group()) - done
+            doc.warnings = [w for w in doc.warnings if w not in skipped] + ([_unread(left)] if left > 0 else [])
     if Path(path).suffix.lower() == ".xlsx" and (hidden := _hidden_sheets(path)):
         doc.warnings.append(f"숨긴 시트 {len(hidden)}개는 읽지 않았습니다: {', '.join(hidden)[:200]}")
     return doc

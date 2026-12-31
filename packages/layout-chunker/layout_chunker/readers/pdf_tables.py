@@ -11,8 +11,9 @@ from statistics import median
 
 Word = tuple[str, float, float, float, float]  # 글자, 왼쪽, 위, 오른쪽, 아래 (이미지 좌표)
 
-_VALUE = r"[-–−+△▲▽▼]?\s?\d[\d,]*(?:\.\d+)?(?:%p?|p)?"
+_VALUE = r"[-–−+△▲▽▼]?\s?\d[\d,]*(?:\.\d+)?(?:%p?|p|원)?"
 _NUMBER = re.compile(rf"^(?:{_VALUE}|\({_VALUE}\)|\[{_VALUE}\]|[-–−])$")
+_DATE = re.compile(r"^(?:19|20)\d\d\.\s*\d{1,2}\.\s*\d{1,2}\.?$")
 _DIGIT = re.compile(r"\d")
 MIN_NUMBERS = 3  # 한 줄에 숫자가 이만큼 있으면 숫자 행으로 본다
 
@@ -22,7 +23,7 @@ def _key(s: str) -> str:
 
 
 def is_number(word: str) -> bool:
-    return bool(_NUMBER.match(word))
+    return bool(_NUMBER.match(word) or _DATE.match(word))
 
 
 def lines_in(words: list[Word], box) -> list[list[Word]]:
@@ -41,22 +42,23 @@ def lines_in(words: list[Word], box) -> list[list[Word]]:
     return [sorted(ln, key=lambda w: w[1]) for ln in lines]
 
 
-def number_lines(lines: list[list[Word]]) -> list[int]:
+def number_lines(lines: list[list[Word]], share: float = 0.5) -> list[int]:
+    """숫자가 3개 이상이고 낱말의 share 이상인 줄. 스캔은 이름 글자가 하나씩 떨어져 읽히므로 share 를 낮춰서 쓴다."""
     return [
         i for i, ln in enumerate(lines)
-        if (n := sum(is_number(w[0]) for w in ln)) >= MIN_NUMBERS and n * 2 >= len(ln)
+        if (n := sum(is_number(w[0]) for w in ln)) >= MIN_NUMBERS and n >= len(ln) * share
     ]
 
 
-def row_problems(lines: list[list[Word]], rows: list[list[str]]) -> tuple[int, int]:
+def row_problems(lines: list[list[Word]], rows: list[list[str]], share: float = 0.5) -> tuple[int, int]:
     """(숫자 줄의 수, 그중 결과에서 흩어지거나 다른 줄과 섞인 줄의 수)"""
-    total, broken, _ = _match_rows(lines, rows)
+    total, broken, _ = _match_rows(lines, rows, share)
     return total, len(broken)
 
 
-def _match_rows(lines: list[list[Word]], rows: list[list[str]]) -> tuple[int, set[int], dict[int, list[int]]]:
+def _match_rows(lines: list[list[Word]], rows: list[list[str]], share: float = 0.5) -> tuple[int, set[int], dict[int, list[int]]]:
     """(숫자 줄의 수, 문제 있는 줄, 두 줄 이상이 합쳐진 행 -> 그 줄들)"""
-    numeric = number_lines(lines)
+    numeric = number_lines(lines, share)
     if not numeric:
         return 0, set(), {}
     grid = [_key("".join(r)) for r in rows]
@@ -91,9 +93,9 @@ def _match_rows(lines: list[list[Word]], rows: list[list[str]]) -> tuple[int, se
     return len(numeric), broken, fused
 
 
-def split_fused(lines: list[list[Word]], rows: list[list[str]]) -> list[list[str]] | None:
+def split_fused(lines: list[list[Word]], rows: list[list[str]], share: float = 0.5) -> list[list[str]] | None:
     """표의 열은 맞고 두 줄이 한 행으로 합쳐지기만 했으면 그 행만 줄마다 나눈다. 글이 남으면 None."""
-    _, _, fused = _match_rows(lines, rows)
+    _, _, fused = _match_rows(lines, rows, share)
     if not fused:
         return None
     out: list[list[str]] = []
@@ -118,18 +120,18 @@ def split_fused(lines: list[list[Word]], rows: list[list[str]]) -> list[list[str
     return out
 
 
-def looks_like_table(lines: list[list[Word]]) -> bool:
+def looks_like_table(lines: list[list[Word]], share: float = 0.5) -> bool:
     """그림이나 차트로 분류된 영역이 실제로는 숫자 표인가. 이름 붙은 숫자 줄이 같은 열로 늘어서 있어야 한다."""
-    numeric = number_lines(lines)
+    numeric = number_lines(lines, share)
     named = [i for i in numeric if not is_number(lines[i][0][0])]
-    if len(named) < 2 or len(named) < len(numeric) * 0.8 or not (made := rebuild(lines)):
+    if len(named) < 2 or len(named) < len(numeric) * 0.8 or not (made := rebuild(lines, share=share)):
         return False
     body = [r for r in made[0][made[1]:] if sum(is_number(c) for c in r) >= MIN_NUMBERS]
     cells = [c for r in body for c in r[1:]]
     return len(body) >= 2 and sum(is_number(c) for c in cells) >= 0.8 * len(cells)
 
 
-def _columns(body: list[list[Word]]) -> list[tuple[float, float]]:
+def _columns(body: list[list[Word]], letter: int = 2) -> list[tuple[float, float]]:
     """본문 줄의 글자가 한 번도 지나지 않는 세로 틈을 기준으로 열을 나눈다."""
     spans = sorted((w[1], w[3]) for ln in body for w in ln)
     out = [list(spans[0])]
@@ -153,7 +155,7 @@ def _columns(body: list[list[Word]]) -> list[tuple[float, float]]:
     spaced = False
     for x0, x1 in cols:
         inside = [w[0] for ln in body for w in ln if x0 <= (w[1] + w[3]) / 2 <= x1]
-        letters = not any(is_number(t) for t in inside) and median(map(len, inside)) <= 2
+        letters = not any(is_number(t) for t in inside) and median(map(len, inside)) <= letter
         if letters and spaced:
             joined[-1] = (joined[-1][0], x1)
         else:
@@ -162,18 +164,18 @@ def _columns(body: list[list[Word]]) -> list[tuple[float, float]]:
     return joined
 
 
-def rebuild(lines: list[list[Word]], cells: list = ()) -> tuple[list[list[str]], int] | None:
+def rebuild(lines: list[list[Word]], cells: list = (), share: float = 0.5) -> tuple[list[list[str]], int] | None:
     """글자 위치만으로 (행 목록, 머리글 행 수) 를 만든다. 숫자 표로 보기 어려우면 None.
 
     cells 는 표 모델이 찾은 칸의 위치다. 머리글이 몇 열에 걸치는지 알아내는 데만 쓴다.
     """
-    numeric = number_lines(lines)
+    numeric = number_lines(lines, share)
     if len(numeric) < 2:
         return None
     # 머리글 안의 연도 줄(2023 2024 2025)은 본문 숫자 줄이 아니다.
     first = numeric[0]
     body = [lines[i] for i in numeric if i >= first]
-    cols = _columns(body)
+    cols = _columns(body, 2 if share >= 0.5 else 1)
     if len(cols) < 3:
         return None
     edges = [(cols[i][1] + cols[i + 1][0]) / 2 for i in range(len(cols) - 1)]

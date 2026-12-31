@@ -6,20 +6,26 @@ from __future__ import annotations
 
 import re
 import time
+import warnings
 from collections import Counter
 from difflib import SequenceMatcher
 from html import escape
 from pathlib import Path
+from statistics import median
 from typing import Any
 
+import numpy as np
 from lxml import html as lxml_html
 
 from ..headings import is_box_number, join_box_title, looks_like_heading, marker
 from ..model import Block, Document, PageInfo, build_grid, grow_header
+from .frames import join_regions, rules, split_page
+from .hanja import HanjaRecognizer, is_hanja
 from .pdf_tables import Word, lines_in, looks_like_table, rebuild, row_problems, split_fused
-from ..quality import Thresholds, check_page, check_replacement, confidence, table_fit, usable_text_layer
+from ..quality import Thresholds, check_page, check_replacement, confidence, dropped_ocr, result_text, table_fit, usable_text_layer
 from .paddle_vl import PaddleVLEngine
 
+HANJA_MODEL = "PP-OCRv6_small_rec"
 _SKIP = {"header", "footer", "number", "header_image", "footer_image", "image", "chart", "seal", "formula_number", "content"}
 _KIND = {
     "doc_title": "title", "paragraph_title": "heading", "table": "table", "formula": "formula", "display_formula": "formula",
@@ -171,7 +177,8 @@ def _table_rows(res: dict, item: dict, page: int, pdf_text: PdfText | None) -> t
         rows, n_head = rebuild(lines)
         return rows, n_head, *row_problems(lines, rows)
     if pdf_text is None:
-        return *table_from_html(content), 0, 0
+        rows, n_head = table_from_html(content)
+        return _checked_scan_table(ocr_words(res), box, rows, n_head)
     rows, n_head = table_from_html(content, _cell_texts(res, box, page, pdf_text, content))
     lines = lines_in(pdf_text.word_boxes(page, res["width"], res["height"]), box)
     total, bad = row_problems(lines, rows)
@@ -180,6 +187,87 @@ def _table_rows(res: dict, item: dict, page: int, pdf_text: PdfText | None) -> t
     if bad and (made := rebuild(lines, [c for t in res.get("table_res_list") or [] for c in t["cell_box_list"]])) and (left := row_problems(lines, made[0])[1]) < bad:
         (rows, n_head), bad = made, left
     return rows, n_head, total, bad
+
+
+def ocr_words(res: dict) -> list[Word]:
+    """스캔에서 OCR 이 읽은 글과 위치. 종이가 기울었으면 같은 줄이 같은 높이가 되게 맞춘다."""
+    ocr = res.get("overall_ocr_res") or {}
+    if not ocr.get("rec_texts"):
+        return []
+    slopes = sorted((float(p[1][1]) - float(p[0][1])) / (float(p[1][0]) - float(p[0][0]))
+                    for p in ocr.get("rec_polys") if len(p) == 4 and float(p[1][0]) - float(p[0][0]) > 100) if ocr.get("rec_polys") is not None else []
+    tilt = slopes[len(slopes) // 2] if slopes else 0.0
+    out = []
+    for text, box in zip(ocr["rec_texts"], ocr["rec_boxes"]):
+        x0, y0, x1, y1 = (float(v) for v in box)
+        lift = tilt * (x0 + x1) / 2
+        if text.strip():
+            out.append((_tidy_number(" ".join(text.split())), x0, y0 - lift, x1, y1 - lift))
+    return out
+
+
+def _tidy_number(text: str) -> str:
+    """OCR 이 숫자의 쉼표 뒤에 넣은 띄어쓰기를 없앤다: 10, 175 -> 10,175"""
+    return re.sub(r"(?<=\d),\s+(?=\d{3}(?!\d))", ",", text)
+
+
+_SCAN_SHARE = 0.25  # 스캔에서는 '원 인 철' 처럼 벌린 이름이 글자마다 떨어져 읽힌다
+
+
+def _checked_scan_table(words: list[Word], box, rows: list[list[str]], n_head: int) -> tuple[list[list[str]], int, int, int]:
+    """OCR 이 읽은 줄이 표에서도 한 행인지 보고, 섞였으면 OCR 의 위치로 행을 다시 만든다."""
+    rows = [[_tidy_number(c) for c in r] for r in rows]
+    lines = lines_in(words, box)
+    total, bad = row_problems(lines, rows, _SCAN_SHARE)
+    if bad:
+        if (split := split_fused(lines, rows, _SCAN_SHARE)) and not row_problems(lines, split, _SCAN_SHARE)[1]:
+            return split, n_head, total, 0
+        if (made := rebuild(lines, share=_SCAN_SHARE)) and (left := row_problems(lines, made[0], _SCAN_SHARE)[1]) < bad:
+            return *made, total, left
+    return rows, n_head, total, bad
+
+
+def _rescue_scan(res: dict) -> list[dict]:
+    """스캔에서 레이아웃 모델이 놓친 줄을 되살리고, 글로 잘못 본 숫자 표를 표로 바꾼 블록 목록"""
+    blocks, words = list(res["parsing_res_list"]), ocr_words(res)
+    raw = [(b,) for t, b in zip((res.get("overall_ocr_res") or {}).get("rec_texts") or [], (res.get("overall_ocr_res") or {}).get("rec_boxes") if words else []) if t.strip()]
+    if not words:
+        return blocks
+
+    def inside(b, box) -> bool:
+        x, y = (float(box[0]) + float(box[2])) / 2, (float(box[1]) + float(box[3])) / 2
+        return b[0] - 3 <= x <= b[2] + 3 and b[1] - 3 <= y <= b[3] + 3
+
+    def as_table(members: list[int]) -> str | None:
+        lines = lines_in([words[i] for i in members], [float("-inf")] * 2 + [float("inf")] * 2)
+        if not looks_like_table(lines, _SCAN_SHARE):
+            return None
+        rows, _ = rebuild(lines, share=_SCAN_SHARE)
+        return "<table>" + "".join("<tr>" + "".join(f"<td>{escape(c)}</td>" for c in r) + "</tr>" for r in rows) + "</table>"
+
+    kept = "".join(re.sub(r"<[^>]+>|\s", "", b["block_content"] or "") for b in blocks)
+    lost = [i for i, (box,) in enumerate(raw) if not any(inside(b["block_bbox"], box) for b in blocks)
+            and re.search(r"\w{2}", words[i][0]) and re.sub(r"\s", "", words[i][0]) not in kept]
+    for k, b in enumerate(blocks):
+        if b["block_label"] == "text" and (html := as_table([i for i, (box,) in enumerate(raw) if inside(b["block_bbox"], box)])):
+            blocks[k] = {**b, "block_label": "table", "block_content": html}
+    # 가까이 모인 줄끼리 묶어 바로 위 블록 다음에 넣는다.
+    groups: list[tuple[list[float], list[int]]] = []
+    for i in sorted(lost, key=lambda i: float(raw[i][0][1])):
+        x0, y0, x1, y1 = (float(v) for v in raw[i][0])
+        near = next((g for g in groups if y0 - g[0][3] < 1.5 * (y1 - y0) and x0 - g[0][2] < 6 * (y1 - y0) and g[0][0] - x1 < 6 * (y1 - y0)), None)
+        if near:
+            near[0][:] = [min(near[0][0], x0), min(near[0][1], y0), max(near[0][2], x1), max(near[0][3], y1)]
+            near[1].append(i)
+        else:
+            groups.append(([x0, y0, x1, y1], [i]))
+    for box, members in groups:
+        html = as_table(members)
+        text = "\n".join(" ".join(w[0] for w in ln) for ln in lines_in([words[i] for i in members], [float("-inf")] * 2 + [float("inf")] * 2))
+        above = [k for k, b in enumerate(blocks) if b["block_bbox"][1] <= box[1] and min(b["block_bbox"][2], box[2]) - max(b["block_bbox"][0], box[0]) > 0]
+        at = max(above, key=lambda k: blocks[k]["block_bbox"][3]) + 1 if above else 0
+        blocks.insert(at, {"block_label": "table" if html else "text", "block_content": html or text, "block_bbox": box})
+    return blocks
 
 
 def _tables_in_figures(res: dict, page: int, pdf_text: PdfText) -> list[dict]:
@@ -200,13 +288,20 @@ def _tables_in_figures(res: dict, page: int, pdf_text: PdfText) -> list[dict]:
 def mixed_rows(res: dict, pdf_text: PdfText | None) -> tuple[int, int, bool]:
     """(이 쪽의 표에 있는 숫자 줄 수, 고친 뒤에도 흩어지거나 섞인 줄 수, 모든 표의 숫자 줄이 PDF 와 맞는가)"""
     if not usable_text_layer(res, pdf_text):
-        return 0, 0, False
-    res = {**res, "parsing_res_list": _tables_in_figures(res, res["page_index"] or 0, pdf_text)}
+        pdf_text = None
+    else:
+        res = {**res, "parsing_res_list": _tables_in_figures(res, res["page_index"] or 0, pdf_text)}
     found = [
         _table_rows(res, b, res["page_index"] or 0, pdf_text)[2:]
         for b in res["parsing_res_list"] if b["block_label"] == "table" and "<t" in (b["block_content"] or "")
     ]
-    return sum(f[0] for f in found), sum(f[1] for f in found), bool(found) and all(n >= 3 and not bad for n, bad in found)
+    return sum(f[0] for f in found), sum(f[1] for f in found), pdf_text is not None and bool(found) and all(n >= 3 and not bad for n, bad in found)
+
+
+def _mixed_script(res: dict) -> bool:
+    text = result_text(res)
+    hanja = sum(map(is_hanja, text))
+    return hanja >= 20 and hanja >= 0.05 * len(text) and any("가" <= c <= "힣" for c in text)
 
 
 def _same_row(a, b) -> bool:
@@ -216,6 +311,20 @@ def _same_row(a, b) -> bool:
 def _left_number(number: dict, title: dict) -> bool:
     a, b = number["block_bbox"], title["block_bbox"]
     return title["block_label"] in ("header", "paragraph_title") and is_box_number(number["block_content"] or "") and _same_row(a, b) and a[2] <= b[0] + 5
+
+
+_PAGE_TITLE = re.compile(r"[\[【<〈][^\]】>〉]*[가-힣]{2}[^\]】>〉]*[\]】>〉]$|\d{1,2}(?:-\d{1,2})?[.．]\s*[가-힣][^\n]{3,60}$")
+
+
+def _table_follows(items: list[dict]) -> bool:
+    return any(b["block_label"] == "table" for b in items[:4])
+
+
+def _reports_values(text: str) -> bool:
+    """'물가지수는 전월대비 0.3%, 전년동월대비 2.3% 각각 상승' 처럼 결과를 알리는 문장은 제목이 아니다."""
+    if len(re.findall(r"\d[\d,.]*\s*%", text)) >= 2:
+        return True
+    return bool(re.search(r"[가-힣)*][은는]\s.{0,60}\d.*(?:증가|감소|상승|하락|보합|확대|축소|기록)", text))
 
 
 def _unwrap_headers(pages: list[dict]) -> None:
@@ -245,8 +354,10 @@ def _unwrap_headers(pages: list[dict]) -> None:
                     continue
             if (once or item["block_label"] in ("paragraph_title", "text")) and is_box_number(text):
                 item = {**item, "block_label": "paragraph_title", "block_content": text, "_box": True}
-            elif once and looks_like_heading(text, 60) and (m := marker(text)) and m[1] <= 50:
+            elif once and looks_like_heading(text, 60) and (m := marker(text)) and (m[1] <= 50 or m[0] == "숫자.1" and re.search(r"[가-힣]{2}", text)):
                 item = {**item, "block_label": "paragraph_title"}
+            elif item["block_label"] in ("figure_title", "text") and not any(b["block_label"] not in _SKIP for b in out) and _PAGE_TITLE.match(text) and _table_follows(items[k + 1 :]):
+                item = {**item, "block_label": "paragraph_title"}  # 쪽 맨 위의 "[통계표]", "2. 물가지수 추이 (5-1)"
             out.append(item)
         res["parsing_res_list"] = out
 
@@ -303,10 +414,127 @@ def _join_split_tables(blocks: list[Block]) -> list[Block]:
     return out
 
 
+_PICTURE = {"image", "chart", "header_image", "footer_image", "seal"}
+_SURE = 0.8  # 그림 속의 글은 이보다 확실한 줄만 쓴다
+
+
+def _clusters(members: list[int], boxes: list[list[float]]) -> list[list[int]]:
+    """그림 속의 줄을 말풍선이나 상자마다 묶는다. 위아래로 붙어 있고 좌우가 겹치는 줄이 한 묶음이다."""
+    groups: list[list[int]] = []
+    for i in sorted(members, key=lambda i: boxes[i][1]):
+        x0, y0, x1, y1 = boxes[i]
+        for g in groups:
+            a0, _, a1, b1 = boxes[g[-1]]
+            if min(x1, a1) - max(x0, a0) > 0.5 * min(x1 - x0, a1 - a0) and y0 - b1 < 0.9 * min(y1 - y0, b1 - boxes[g[-1]][1]):
+                g.append(i)
+                break
+        else:
+            groups.append([i])
+    row = 0.8 * median(boxes[i][3] - boxes[i][1] for i in members) if members else 1
+    return sorted(groups, key=lambda g: (round(boxes[g[0]][1] / max(row, 1)), boxes[g[0]][0]))  # 같은 줄에 나란히 있으면 왼쪽부터
+
+
+def _keep_picture_text(res: dict) -> int:
+    """레이아웃 모델이 머리말이나 그림으로 본 곳의 글을 본문으로 바꾸고, 흐려서 쓰지 않은 줄 수를 돌려준다.
+
+    화면 캡처 속의 작은 글자나 로고처럼 확실히 읽지 못한 줄은 빼고, 신뢰도를 따질 때도 세지 않는다.
+    """
+    ocr = res.get("overall_ocr_res") or {}
+    texts = ocr.get("rec_texts") or []
+    boxes = [[float(v) for v in b] for b in (ocr["rec_boxes"] if texts else [])]
+    solid = [b["block_bbox"] for b in res["parsing_res_list"] if b["block_label"] not in _PICTURE]
+
+    def inside(line, box) -> bool:
+        return box[0] <= (line[0] + line[2]) / 2 <= box[2] and box[1] <= (line[1] + line[3]) / 2 <= box[3]
+
+    keep = [i for i, t in enumerate(texts) if any(inside(boxes[i], f) for f in solid)
+            or float(ocr["rec_scores"][i]) >= _SURE and re.search(r"[^\W\d_]{2}|\d{2}", t)]
+    if texts:
+        res["overall_ocr_res"] = {**ocr, **{k: [ocr[k][i] for i in keep] for k in ("rec_texts", "rec_scores", "rec_boxes", "rec_polys")
+                                            if ocr.get(k) is not None and len(ocr[k]) == len(texts)}}
+    line_height = median([boxes[i][3] - boxes[i][1] for i in keep]) if keep else 0
+    out = []
+    for b in res["parsing_res_list"]:
+        box, label = b["block_bbox"], b["block_label"]
+        if label in _PICTURE:
+            for group in _clusters([i for i in keep if inside(boxes[i], box)], boxes):
+                x0, y0, x1, y1 = zip(*(boxes[i] for i in group))
+                out.append({**b, "block_label": "text", "block_content": "\n".join(texts[i] for i in group),
+                            "block_bbox": [min(x0), min(y0), max(x1), max(y1)]})
+            continue
+        if label in ("header", "footer"):
+            title = label == "header" and box[3] - box[1] > line_height * 1.3 and looks_like_heading(b["block_content"] or "", 60)
+            b = {**b, "block_label": "paragraph_title" if title else "text"}
+        if b["block_label"] == "paragraph_title":
+            b = {**b, "block_content": re.sub(r"^[\s,.'`+]+", "", b["block_content"] or "")}
+        if b["block_label"] == "table" or re.search(r"\w", b["block_content"] or ""):
+            out.append(b)
+    res["parsing_res_list"] = out
+    return len(texts) - len(keep)
+
+
+_NUMBERED = re.compile(r"\s*(\d{1,2})[.．]\s*(\S.{3,39})$")
+
+
+def _split_sibling_titles(pages: list[dict]) -> None:
+    """스캔의 글 덩어리에 묻힌 "5.寧越警察署管轄地域" 을 떼어 제목으로 만든다.
+
+    레이아웃 모델이 다른 곳에서 제목으로 본 "3.江陵警察署管轄地域" 과 번호가 이어지고 낱말이 닮은 줄만 제목으로 본다.
+    """
+    known: dict[int, tuple[str, float]] = {}
+    for res in pages:
+        for b in res["parsing_res_list"]:
+            if b["block_label"] == "paragraph_title" and (m := _NUMBERED.match(b["block_content"] or "")):
+                known.setdefault(int(m.group(1)), (_norm(m.group(2)), b["block_bbox"][3] - b["block_bbox"][1]))
+
+    def sibling(line: str) -> float | None:
+        m = _NUMBERED.match(line)
+        if not m or not looks_like_heading(line, 45):
+            return None
+        for step in (1, 2, -1, -2):
+            title, height = known.get(int(m.group(1)) - step, ("", 0.0))
+            if title and SequenceMatcher(None, title, _norm(m.group(2)), autojunk=False).ratio() >= 0.6:
+                return height
+        return None
+
+    found = True
+    while found:  # 새로 찾은 제목을 발판으로 다음 번호를 찾는다
+        found = False
+        for res in pages:
+            for b in res["parsing_res_list"]:
+                for line in (b["block_content"] or "").split("\n") if b["block_label"] == "text" else []:
+                    m = _NUMBERED.match(line)
+                    if m and int(m.group(1)) not in known and (height := sibling(line)):
+                        known[int(m.group(1))] = (_norm(m.group(2)), height)
+                        found = True
+    if not known:
+        return
+    for res in pages:
+        out = []
+        for b in res["parsing_res_list"]:
+            part: list[str] = []
+            x0, y0, x1, _ = b["block_bbox"]
+            for line in (b["block_content"] or "").split("\n") if b["block_label"] == "text" else []:
+                if height := sibling(line):
+                    if any(p.strip() for p in part):
+                        out.append({**b, "block_content": "\n".join(part).strip()})
+                    out.append({**b, "block_label": "paragraph_title", "block_content": line.strip(), "block_bbox": [x0, y0, x1, y0 + height]})
+                    part = []
+                else:
+                    part.append(line)
+            if b["block_label"] != "text" or not b["block_content"]:
+                out.append(b)
+            elif any(p.strip() for p in part):
+                out.append({**b, "block_content": "\n".join(part).strip()})
+        res["parsing_res_list"] = out
+
+
 def from_paddle(pages: list[dict], source: str = "", pdf_text: PdfText | None = None) -> Document:
     """PP-StructureV3 결과의 json['res'] 목록을 공통 구조로 옮긴다."""
     pages = [dict(p) for p in pages]
     _unwrap_headers(pages)
+    _split_sibling_titles([r for i, r in enumerate(pages)
+                           if not usable_text_layer({**r, "page_index": i if r.get("page_index") is None else r["page_index"]}, pdf_text)])
     blocks: list[Block] = []
     for i, res in enumerate(pages):
         idx = res.get("page_index")
@@ -339,7 +567,7 @@ def from_paddle(pages: list[dict], source: str = "", pdf_text: PdfText | None = 
                 right = page_text.text(idx, [box[2] + 3, box[1], res["width"], box[3]], res["width"], res["height"])
                 if looks_like_heading(right, 60):
                     content = join_box_title(content, right)
-            if kind == "heading" and (not re.search(r"[^\W\d_]", content) or re.match(r"\s*[*※⇨➡→]", content)):
+            if kind == "heading" and (not re.search(r"[^\W\d_]", content) or re.match(r"\s*[*※⇨➡→]", content) or _reports_values(content)):
                 kind = "text"
             if page_text is not None and kind == "text" and not exact and not re.search(r"[^\W_]{2}", content):
                 continue  # 그림 속 무늬를 글자로 잘못 읽은 조각
@@ -383,12 +611,15 @@ class PaddleEngine:
     """
 
     def __init__(self, lang: str = "korean", device: str | None = None, mode: str = "auto",
-                 thresholds: Thresholds | None = None, detect_rotation: bool = False, **options: Any):
+                 thresholds: Thresholds | None = None, detect_rotation: bool = False,
+                 hanja: bool = True, **options: Any):
         if mode not in ("auto", "fast", "accurate"):
             raise ValueError(f"mode 는 auto, fast, accurate 중 하나여야 합니다: {mode}")
         vl = {k[3:]: options.pop(k) for k in list(options) if k in ("vl_server_url", "vl_backend", "vl_allow_cpu", "vl_version", "vl_device")}
         self.lang, self.device, self.mode, self.options = lang, device, mode, options
         self.thresholds = thresholds or Thresholds()
+        self.hanja = hanja and lang in ("korean", "ko")  # 한자가 섞인 스캔은 한자 모델도 함께 쓴다
+        self._recognizers: list[HanjaRecognizer] = []
         # 표와 줄의 방향 모델이 바로 선 것을 뒤집어 글자를 깨뜨리거나 행 순서를 거꾸로 놓는 일이 있어 끈다.
         # 바로 선 쪽 안에 돌아간 표나 줄이 많은 문서에서만 켠다. 쪽 전체의 방향은 이 값과 상관없이 본다.
         self.table_options = {
@@ -418,7 +649,23 @@ class PaddleEngine:
                 opts["text_recognition_model_name"] = rec
             self._pipeline = PPStructureV3(**opts)
             self._share_ocr()
+            if self.hanja:
+                self._add_hanja()
         return self._pipeline
+
+    def _add_hanja(self) -> None:
+        """쪽의 인식 모델을 한글과 한자를 함께 읽는 것으로 바꾼다. 한자 모델은 한국어 모델과 같은 장치와 엔진을 쓴다."""
+        outer = self._pipeline.paddlex_pipeline
+        try:
+            for page in outer._pipelines if getattr(outer, "_multi_device_inference", False) else [outer._pipeline]:
+                shared = page.general_ocr_pipeline
+                for ocr in getattr(shared, "_pipelines", None) or [getattr(shared, "_pipeline", shared)]:
+                    ocr.text_rec_model = HanjaRecognizer(
+                        ocr.text_rec_model,
+                        lambda ocr=ocr: ocr.create_model({"model_name": HANJA_MODEL, "model_dir": None, "batch_size": 6}))
+                    self._recognizers.append(ocr.text_rec_model)
+        except AttributeError as e:  # PaddleX 내부 구조가 바뀌면 한국어 모델만으로 읽는다
+            warnings.warn(f"한자 모델을 붙이지 못해 한국어 모델만 씁니다: {e}", stacklevel=2)
 
     def _share_ocr(self) -> None:
         """PaddleX 는 표 방향 모델을 끄면 표 안의 글을 나눠 읽을 OCR 을 만들지 않아 도중에 멈춘다. 쪽에서 쓰는 것을 같이 쓴다."""
@@ -451,6 +698,48 @@ class PaddleEngine:
             if (pdf and pdf.has_text(page)) or confidence(upright) > confidence(res):
                 pages[i] = upright
 
+    def _split_framed(self, pages: list[dict], path: Path, pdf: PdfText | None) -> None:
+        """쪽을 통째로 표 하나로 보았거나 글을 많이 놓친 스캔에 테두리와 단 줄이 있으면 구역마다 다시 읽는다."""
+        for i, res in enumerate(pages):
+            page = i if res.get("page_index") is None else res["page_index"]
+            res["page_index"] = page
+            turned = (res.get("doc_preprocessor_res") or {}).get("angle") in (90, 180, 270)
+            if turned or usable_text_layer(res, pdf):
+                continue
+            size = res["width"] * res["height"]
+            huge = any(b["block_label"] == "table" and (b["block_bbox"][2] - b["block_bbox"][0]) * (b["block_bbox"][3] - b["block_bbox"][1]) > 0.5 * size
+                       for b in res["parsing_res_list"])
+            if not huge and dropped_ocr(res) < self.thresholds.max_dropped_ocr:
+                continue
+            if pdf:
+                image = pdf.image(page, max(res["width"], 1600))
+            else:
+                import cv2
+
+                image = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
+            if image is None:
+                continue
+            image = image[..., :3].copy() if image.ndim == 3 else np.stack([image] * 3, -1)
+            vertical, horizontal, mask = rules(image)
+            regions = split_page(vertical, horizontal, image.shape[1], image.shape[0])
+            if not regions:
+                continue
+            image[mask > 0] = 255
+            pad, scale, parts = 24, image.shape[1] / res["width"], []
+            for x0, y0, x1, y1 in regions:
+                crop = np.pad(image[y0:y1, x0:x1], ((pad, pad), (pad, pad), (0, 0)), constant_values=255)
+                read = [r.json["res"] for r in self.pipeline.predict(crop, use_doc_orientation_classify=False, **self.table_options)]
+                parts.append((read[0], (x0 - pad) / scale, (y0 - pad) / scale))
+            new = join_regions(res, parts, scale)
+            if len(result_text(new)) >= 0.8 * len(result_text(res)):
+                pages[i] = new
+
+    @staticmethod
+    def _rescue(pages: list[dict], pdf: PdfText | None) -> None:
+        for res in pages:
+            if not usable_text_layer(res, pdf):
+                res["parsing_res_list"] = _rescue_scan(res)
+
     def parse(self, path: str | Path) -> Document:
         if self.mode == "accurate":
             return self.vl.parse(path)
@@ -458,8 +747,13 @@ class PaddleEngine:
         pdf = PdfText(path) if path.suffix.lower() == ".pdf" else None
         try:
             started = time.monotonic()
+            self.pipeline
+            for r in self._recognizers:  # 모든 쪽에 글자가 들어 있는 PDF 는 OCR 글자를 쓰지 않으므로 한 번만 읽는다
+                r.enabled = pdf is None or not all(pdf.has_text(i) for i in range(len(pdf.pdf)))
             pages = self.read_pages(path)
             self._undo_wrong_rotation(pages, path, pdf)
+            self._split_framed(pages, path, pdf)
+            self._rescue(pages, pdf)
             average = (time.monotonic() - started) / max(len(pages), 1)
             infos = self._route(pages, path, pdf)
             for info in infos:
@@ -475,6 +769,30 @@ class PaddleEngine:
         finally:
             if pdf:
                 pdf.close()
+
+    def parse_picture(self, path: str | Path) -> Document:
+        """슬라이드 그림처럼 한 장이 통째로 본문인 이미지. 바로 서 있다고 보고, 머리말 자리와 그림 속의 글도 읽는다."""
+        if self.mode == "accurate":
+            return self.vl.parse(path)
+        started = time.monotonic()
+        self.pipeline
+        for r in self._recognizers:
+            r.enabled = True
+        pages = [r.json["res"] for r in self.pipeline.predict(str(path), use_doc_orientation_classify=False, **self.table_options)]
+        unsure = 0
+        for i, res in enumerate(pages):
+            res["page_index"] = i
+            unsure += _keep_picture_text(res)
+        self._rescue(pages, None)
+        spent = time.monotonic() - started
+        infos = self._route(pages, Path(path), None)
+        for info in infos:
+            info.seconds = round(info.seconds + spent, 2)
+            if unsure:
+                info.note = "; ".join(filter(None, (info.note, f"그림 속의 흐린 글 {unsure}줄은 쓰지 않음")))
+        doc = from_paddle(pages, str(path))
+        doc.pages = infos
+        return doc
 
     def _route(self, pages: list[dict], path: Path, pdf: PdfText | None) -> list[PageInfo]:
         """의심스러운 쪽을 PaddleOCR-VL 결과로 바꿔 넣고(pages 를 직접 고친다) 쪽별 기록을 돌려준다."""
@@ -496,6 +814,9 @@ class PaddleEngine:
                 continue
             if blocked:
                 info.needs_review, info.note = True, blocked
+                continue
+            if self.hanja and not usable_text_layer(res, pdf) and _mixed_script(res):
+                info.needs_review, info.note = True, "한글과 한자가 섞인 스캔은 PaddleOCR-VL 보다 지금 결과가 나아 다시 읽지 않음"
                 continue
             started = time.monotonic()
             try:
