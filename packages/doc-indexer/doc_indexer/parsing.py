@@ -13,6 +13,8 @@ from .model import PermanentError
 LEGACY_EXT = {".doc", ".ppt", ".xls", ".hwp"}
 CONVERTIBLE_EXT = LEGACY_EXT | {".docx", ".pptx", ".xlsx", ".hwpx"}
 PAGED_EXT = {".pdf", ".jpg", ".jpeg", ".png"}
+# 그림뿐인 슬라이드도 설정한 엔진으로 읽는다. 넘기지 않으면 청커가 기본 PaddlePaddle 을 따로 띄운다.
+OCR_EXT = PAGED_EXT | {".pptx"}
 
 
 @dataclass
@@ -73,7 +75,7 @@ class DocumentParser:
             raise PermanentError(f"{ext} 변환기가 설치되어 있지 않습니다 ({self.config.converter})")
 
         t = perf_counter()
-        doc = self.lc.parse(path, self.engine if path.suffix.lower() in PAGED_EXT else None)
+        doc = self.lc.parse(path, self.engine if path.suffix.lower() in OCR_EXT else None)
         seconds["parse"] = perf_counter() - t
         t = perf_counter()
         chunks = self.chunker.chunk(doc)
